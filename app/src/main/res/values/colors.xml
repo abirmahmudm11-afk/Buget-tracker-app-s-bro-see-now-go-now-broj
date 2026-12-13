@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="emerald_900">#FF072E24</color>
-    <color name="emerald_800">#FF0B4F3E</color>
-    <color name="mint_300">#FF6EE7B7</color>
-    <color name="ivory_100">#FFF6F4ED</color>
-    <color name="gold_500">#FFF5B942</color>
+    <color name="porcelain_bg">#FFFFFFFF</color>
+    <color name="midnight_ink">#FF0F172A</color>
+    <color name="royal_cobalt">#FF0B4F8A</color>
+    <color name="emerald_inflow">#FF0B7A5C</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
 </resources>

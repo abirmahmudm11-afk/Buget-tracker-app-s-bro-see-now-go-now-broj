@@ -21,9 +21,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
@@ -57,6 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.model.AccountRecord
 import com.example.model.TransactionType
 import com.example.ui.theme.MoneyInputStyle
 import com.example.ui.theme.SpendlyTheme
@@ -79,6 +82,8 @@ fun QuickExpenseModalSheet(
         accountId: String?,
         note: String,
     ) -> Unit,
+    initialAccountId: String? = null,
+    onAddCardClick: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val expenseCategories = remember(uiState.categories) {
@@ -88,8 +93,11 @@ fun QuickExpenseModalSheet(
     var selectedCategoryId by remember(expenseCategories) {
         mutableStateOf(expenseCategories.firstOrNull()?.id ?: "cat_groceries")
     }
-    var selectedAccountId by remember(uiState.activeAccounts) {
-        mutableStateOf(uiState.activeAccounts.firstOrNull()?.id)
+    var selectedAccountId by remember(uiState.activeAccounts, initialAccountId) {
+        mutableStateOf(
+            initialAccountId?.takeIf { targetId -> uiState.activeAccounts.any { it.id == targetId } }
+                ?: uiState.activeAccounts.firstOrNull()?.id
+        )
     }
     var dateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var noteText by remember { mutableStateOf("") }
@@ -98,6 +106,9 @@ fun QuickExpenseModalSheet(
     var showAccountMenu by remember { mutableStateOf(false) }
 
     val selectedAccount = selectedAccountId?.let { uiState.accountById(it) }
+    val selectedSummary = selectedAccountId?.let { id ->
+        uiState.accountSummaries.firstOrNull { it.account.id == id }
+    }
     val currencyCode = selectedAccount?.currencyCode ?: uiState.defaultCurrencyCode
     val currencySpec = CurrencyCatalog.findByCode(currencyCode)
     val semantic = SpendlyTheme.semantic
@@ -112,25 +123,18 @@ fun QuickExpenseModalSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
-                    Text(
-                        text = "Log Expense",
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
-                    Text(
-                        text = "Enter amount, category, date, and account",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = "Log Expense",
+                    style = MaterialTheme.typography.headlineSmall,
+                )
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier.pressBounce().testTag("quick_expense_close_button"),
@@ -145,8 +149,8 @@ fun QuickExpenseModalSheet(
                 border = BorderStroke(1.dp, if (amountError != null) MaterialTheme.colorScheme.error else semantic.surfaceBorder),
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
                         text = "Amount (${currencySpec.code})",
@@ -212,15 +216,15 @@ fun QuickExpenseModalSheet(
                                     .minimumInteractiveComponentSize()
                                     .pressBounce(pressScale = 0.92f)
                                     .testTag("quick_expense_chip_$addVal"),
-                                shape = RoundedCornerShape(999.dp),
+                                shape = RoundedCornerShape(9.dp),
                                 color = MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, semantic.surfaceBorder),
                             ) {
                                 Text(
                                     text = "+${currencySpec.symbol}$addVal",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = semantic.expense,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                 )
                             }
                         }
@@ -228,7 +232,7 @@ fun QuickExpenseModalSheet(
                             Surface(
                                 onClick = { amountText = "" },
                                 modifier = Modifier.minimumInteractiveComponentSize().pressBounce(pressScale = 0.92f),
-                                shape = RoundedCornerShape(999.dp),
+                                shape = RoundedCornerShape(9.dp),
                                 color = MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, semantic.surfaceBorder),
                             ) {
@@ -236,7 +240,7 @@ fun QuickExpenseModalSheet(
                                     text = "Clear",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                 )
                             }
                         }
@@ -244,19 +248,13 @@ fun QuickExpenseModalSheet(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Category",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    expenseCategories.forEach { cat ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                expenseCategories.forEach { cat ->
                         val selected = selectedCategoryId == cat.id
                         val (catTint, catBg) = categoryColorPair(cat.iconKey, semantic.isDark)
                         val containerColor by animateColorAsState(
@@ -265,20 +263,20 @@ fun QuickExpenseModalSheet(
                         )
                         Surface(
                             onClick = { selectedCategoryId = cat.id },
-                            shape = RoundedCornerShape(999.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = containerColor,
-                            border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                            border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else BorderStroke(0.8.dp, semantic.surfaceBorder),
                             modifier = Modifier.pressBounce(pressScale = 0.94f).testTag("quick_expense_cat_${cat.id}"),
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .size(24.dp)
-                                        .clip(CircleShape)
+                                        .clip(RoundedCornerShape(7.dp))
                                         .background(catBg),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -293,6 +291,83 @@ fun QuickExpenseModalSheet(
                                     text = cat.name,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+            }
+
+            if (uiState.activeAccounts.isNotEmpty() || onAddCardClick != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    uiState.activeAccounts.forEach { acc ->
+                        val isSelected = acc.id == selectedAccountId
+                        Surface(
+                            onClick = { selectedAccountId = acc.id },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(
+                                if (isSelected) 1.5.dp else 0.8.dp,
+                                if (isSelected) MaterialTheme.colorScheme.primary else semantic.surfaceBorder,
+                            ),
+                            modifier = Modifier
+                                .pressBounce(pressScale = 0.94f)
+                                .testTag("quick_expense_card_chip_${acc.id}"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = accountTypeIcon(acc.type),
+                                    contentDescription = null,
+                                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = quickCardShortLabel(acc),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    ),
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                    if (onAddCardClick != null) {
+                        Surface(
+                            onClick = {
+                                onDismiss()
+                                onAddCardClick()
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .pressBounce(pressScale = 0.94f)
+                                .testTag("quick_expense_add_card_cta"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = "Add Card",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.primary,
                                 )
                             }
                         }
@@ -314,7 +389,7 @@ fun QuickExpenseModalSheet(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -349,24 +424,28 @@ fun QuickExpenseModalSheet(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Row(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.AccountBalanceWallet,
+                                imageVector = selectedAccount?.let { accountTypeIcon(it.type) } ?: Icons.Rounded.AccountBalanceWallet,
                                 contentDescription = "Account",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp),
                             )
                             Column {
                                 Text(
-                                    text = "Account",
+                                    text = selectedSummary?.let {
+                                        if (uiState.privacyHideBalances) "Card ••••"
+                                        else MoneyFormatter.formatMinor(it.calculatedBalanceMinor, it.account.currencyCode)
+                                    } ?: "Account",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
                                 )
                                 Text(
-                                    text = selectedAccount?.name ?: "Cash Wallet",
+                                    text = selectedAccount?.let { quickCardShortLabel(it) } ?: "Cash Wallet",
                                     style = MaterialTheme.typography.titleSmall,
                                     maxLines = 1,
                                 )
@@ -378,8 +457,27 @@ fun QuickExpenseModalSheet(
                         onDismissRequest = { showAccountMenu = false },
                     ) {
                         uiState.activeAccounts.forEach { acc ->
+                            val accSummary = uiState.accountSummaries.firstOrNull { it.account.id == acc.id }
                             DropdownMenuItem(
-                                text = { Text("${acc.name} (${acc.currencyCode})") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (acc.type.supportsCardDetails) Icons.Rounded.CreditCard else accountTypeIcon(acc.type),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                text = {
+                                    Column {
+                                        Text(quickCardShortLabel(acc), style = MaterialTheme.typography.bodyMedium)
+                                        if (accSummary != null && !uiState.privacyHideBalances) {
+                                            Text(
+                                                text = MoneyFormatter.formatMinor(accSummary.calculatedBalanceMinor, acc.currencyCode),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                },
                                 trailingIcon = {
                                     if (acc.id == selectedAccountId) {
                                         Icon(Icons.Rounded.Check, contentDescription = null)
@@ -419,14 +517,14 @@ fun QuickExpenseModalSheet(
                 },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = semantic.expense,
-                    contentColor = Color.White,
+                    contentColor = MaterialTheme.colorScheme.onError,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .height(48.dp)
                     .pressBounce(pressScale = 0.96f)
                     .testTag("quick_expense_save_button"),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
             ) {
                 Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -459,6 +557,16 @@ fun QuickExpenseModalSheet(
             },
         ) {
             DatePicker(state = datePickerState)
+        }
+    }
+}
+
+private fun quickCardShortLabel(account: AccountRecord): String {
+    return buildString {
+        append(account.name)
+        if (account.lastFour.isNotBlank()) {
+            append(" ••")
+            append(account.lastFour)
         }
     }
 }

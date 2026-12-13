@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -46,10 +47,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.model.BudgetRecord
 import com.example.model.BudgetScope
 import com.example.model.BudgetSummary
@@ -65,12 +68,17 @@ import com.example.ui.components.MonthSelectorChip
 import com.example.ui.components.TransactionLedgerRow
 import com.example.ui.components.pressBounce
 import com.example.ui.components.touchSpringCard
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.clip
+import com.example.ui.theme.MoneyRowStyle
 import com.example.ui.theme.SpendlyTheme
 import com.example.ui.theme.SpendlyTokens
 import com.example.util.CurrencyCatalog
 import com.example.util.DateFormatters
 import com.example.util.MoneyFormatter
 import com.example.viewmodel.SpendlyUiState
+import java.util.Calendar
 import java.util.Locale
 import kotlin.math.pow
 
@@ -103,10 +111,16 @@ fun BudgetsScreen(
     val categorySummaries = uiState.categoryBudgetSummaries
     val hide = uiState.privacyHideBalances
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        val isWide = maxWidth >= 720.dp
+        val maxContentWidth = if (isWide) 1040.dp else 860.dp
+
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = 860.dp)
+                .widthIn(max = maxContentWidth)
                 .fillMaxSize()
                 .testTag("budgets_list"),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 36.dp),
@@ -118,14 +132,25 @@ fun BudgetsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Budgets", style = MaterialTheme.typography.headlineMedium)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Budgets", style = MaterialTheme.typography.headlineMedium)
+                        Text(
+                            text = "Monthly caps & category thresholds",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     OutlinedButton(
                         onClick = { showHistoryDialog = true },
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = MaterialTheme.colorScheme.primary,
+                        ),
                         modifier = Modifier
                             .pressBounce(pressScale = 0.92f, hapticOnPress = true)
                             .testTag("budget_history_button"),
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, semantic.surfaceBorder),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
                     ) {
                         Icon(
                             Icons.Rounded.History,
@@ -175,12 +200,28 @@ fun BudgetsScreen(
             }
 
             if (overall != null) {
-                val ringColor = when {
-                    overall.isOverspent -> semantic.expense
-                    overall.isNearLimit -> semantic.warning
-                    else -> semantic.income
-                }
                 item {
+                    val ringColor = when {
+                        overall.isOverspent -> semantic.heroWarn
+                        overall.isNearLimit -> semantic.heroGold
+                        else -> semantic.heroAccent
+                    }
+                    val cal = remember { Calendar.getInstance() }
+                    val currentMonth = remember { MonthPeriod.current() }
+                    val isCurrentMonth = overall.budget.year == currentMonth.year && overall.budget.month == currentMonth.month
+                    val totalDaysInMonth = remember(overall.budget.year, overall.budget.month) {
+                        Calendar.getInstance().apply {
+                            set(Calendar.YEAR, overall.budget.year)
+                            set(Calendar.MONTH, overall.budget.month - 1)
+                            set(Calendar.DAY_OF_MONTH, 1)
+                        }.getActualMaximum(Calendar.DAY_OF_MONTH).coerceAtLeast(1)
+                    }
+                    val elapsedDays = if (isCurrentMonth) cal.get(Calendar.DAY_OF_MONTH).coerceIn(1, totalDaysInMonth) else totalDaysInMonth
+                    val remainingDays = (totalDaysInMonth - elapsedDays + 1).coerceAtLeast(1)
+                    val dailySafeMinor = overall.remainingMinor.coerceAtLeast(0L) / remainingDays
+                    val elapsedPct = ((elapsedDays.toFloat() / totalDaysInMonth.toFloat()) * 100f).toInt()
+                    val usedPct = (overall.progress * 100f).toInt()
+
                     Surface(
                         onClick = {
                             editingBudget = overall.budget
@@ -191,59 +232,148 @@ fun BudgetsScreen(
                             .fillMaxWidth()
                             .touchSpringCard(pressScale = 0.978f, maxTiltDeg = 5f, hapticOnPress = true)
                             .testTag("budget_card_${overall.budget.id}"),
-                        shape = RoundedCornerShape(SpendlyTokens.CardRadius),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = if (semantic.isDark) 0.92f else 0.96f),
-                        border = BorderStroke(1.dp, semantic.surfaceBorder),
+                        shape = RoundedCornerShape(SpendlyTokens.HeroRadius),
+                        color = semantic.heroSurface,
+                        border = BorderStroke(1.dp, semantic.heroGold.copy(alpha = 0.42f)),
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(18.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            BudgetRingGauge(
-                                progress = overall.progress,
-                                ringColor = ringColor,
-                                trackColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                centerValue = "${(overall.progress * 100).toInt()}%",
-                                centerLabel = if (overall.isOverspent) "Over" else "Used",
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(18.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
+                                BudgetRingGauge(
+                                    progress = overall.progress,
+                                    ringColor = ringColor,
+                                    trackColor = semantic.onHeroWell,
+                                    centerValue = "$usedPct%",
+                                    centerLabel = if (overall.isOverspent) "Over" else "Used",
+                                    valueColor = semantic.onHeroSurface,
+                                    labelColor = semantic.onHeroSurfaceMuted,
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "${DateFormatters.formatMonthPeriod(uiState.selectedPeriod).uppercase(Locale.US)} • CONTROL DECK",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 9.5.sp,
+                                                letterSpacing = 0.9.sp,
+                                            ),
+                                            color = semantic.heroGold,
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.Edit,
+                                            contentDescription = "Edit overall budget",
+                                            tint = semantic.heroGold,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                     Text(
-                                        text = DateFormatters.formatMonthPeriod(uiState.selectedPeriod),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        text = if (hide) "••••••" else if (overall.remainingMinor < 0) {
+                                            "Over by ${MoneyFormatter.formatMinor(-overall.remainingMinor, overall.budget.currencyCode)}"
+                                        } else {
+                                            "${MoneyFormatter.formatMinor(overall.remainingMinor, overall.budget.currencyCode)} left"
+                                        },
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                        color = if (overall.isOverspent) semantic.heroWarn else semantic.onHeroSurface,
                                     )
-                                    Icon(
-                                        imageVector = Icons.Rounded.Edit,
-                                        contentDescription = "Edit overall budget",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp),
+                                    Text(
+                                        text = if (hide) "Limit hidden" else "${MoneyFormatter.formatMinor(overall.spentMinor, overall.budget.currencyCode)} spent of ${MoneyFormatter.formatMinor(overall.budget.limitMinor, overall.budget.currencyCode)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = semantic.onHeroSurfaceMuted,
                                     )
                                 }
-                                Text(
-                                    text = if (hide) "••••••" else if (overall.remainingMinor < 0) {
-                                        "Over by ${MoneyFormatter.formatMinor(-overall.remainingMinor, overall.budget.currencyCode)}"
-                                    } else {
-                                        "${MoneyFormatter.formatMinor(overall.remainingMinor, overall.budget.currencyCode)} left"
-                                    },
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = if (overall.isOverspent) semantic.expense else MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = if (hide) "Limit hidden" else "${MoneyFormatter.formatMinor(overall.spentMinor, overall.budget.currencyCode)} spent of ${MoneyFormatter.formatMinor(overall.budget.limitMinor, overall.budget.currencyCode)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Surface(
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = semantic.onHeroWell,
+                                    border = BorderStroke(0.7.dp, semantic.heroBorder),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = "DAILY SAFE-TO-SPEND",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, letterSpacing = 0.7.sp),
+                                            color = semantic.onHeroSurfaceMuted,
+                                        )
+                                        Text(
+                                            text = if (hide) "••••" else if (overall.isOverspent) "$0" else MoneyFormatter.formatMinor(dailySafeMinor, overall.budget.currencyCode),
+                                            style = MoneyRowStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
+                                            color = if (overall.isOverspent) semantic.heroWarn else semantic.heroAccent,
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = semantic.onHeroWell,
+                                    border = BorderStroke(0.7.dp, semantic.heroBorder),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = "PACE VS MONTH",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, letterSpacing = 0.7.sp),
+                                            color = semantic.onHeroSurfaceMuted,
+                                        )
+                                        Text(
+                                            text = "$usedPct% used • $elapsedPct% elapsed",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = if (usedPct > elapsedPct + 10) semantic.heroWarn else semantic.heroGold,
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Dual bar: month elapsed vs budget used
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(semantic.onHeroWell),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth((elapsedDays.toFloat() / totalDaysInMonth.toFloat()).coerceIn(0.03f, 1f))
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(semantic.onHeroSurfaceMuted.copy(alpha = 0.4f)),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(overall.progress.coerceIn(0.03f, 1f))
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(ringColor),
+                                    )
+                                }
                             }
                         }
                     }
@@ -304,6 +434,27 @@ fun BudgetsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                    }
+                }
+            } else if (isWide) {
+                val pairs = categorySummaries.chunked(2)
+                items(pairs, key = { pair -> pair.joinToString("_") { it.budget.id } }) { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        pair.forEach { summary ->
+                            Box(modifier = Modifier.weight(1f)) {
+                                BudgetProgressCard(
+                                    summary = summary,
+                                    hideBalances = hide,
+                                    onClick = { selectedSummaryForBreakdown = summary },
+                                )
+                            }
+                        }
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -389,8 +540,13 @@ fun BudgetsScreen(
                             selectedSummaryForBreakdown = null
                             showBudgetForm = true
                         },
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = MaterialTheme.colorScheme.primary,
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
                         modifier = Modifier.pressBounce(pressScale = 0.92f, hapticOnPress = true),
-                        shape = RoundedCornerShape(999.dp),
+                        shape = RoundedCornerShape(10.dp),
                     ) {
                         Text("Edit limit")
                     }
@@ -491,6 +647,12 @@ fun BudgetsScreen(
             confirmButton = {
                 OutlinedButton(
                     onClick = { showHistoryDialog = false },
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.pressBounce(pressScale = 0.93f, hapticOnPress = true),
                 ) {
                     Text("Close")
@@ -510,6 +672,7 @@ private fun BudgetFormSheet(
     onSave: (name: String, scope: BudgetScope, categoryId: String?, limitMinor: Long) -> Unit,
     onDelete: (() -> Unit)?,
 ) {
+    val semantic = SpendlyTheme.semantic
     val expenseCategories = remember(uiState.categories) {
         uiState.categories.filter { it.isActive && it.type == TransactionType.EXPENSE }
     }
@@ -554,8 +717,9 @@ private fun BudgetFormSheet(
             )
 
             Surface(
-                shape = RoundedCornerShape(999.dp),
+                shape = RoundedCornerShape(11.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, semantic.surfaceBorder),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(4.dp),
@@ -573,8 +737,9 @@ private fun BudgetFormSheet(
                                 .height(40.dp)
                                 .pressBounce(pressScale = 0.93f, hapticOnPress = true)
                                 .testTag("budget_scope_${s.name.lowercase()}"),
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (active) MaterialTheme.colorScheme.surface else androidx.compose.ui.graphics.Color.Transparent,
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (active) MaterialTheme.colorScheme.surface else Color.Transparent,
+                            border = if (active) BorderStroke(1.dp, semantic.surfaceBorder) else null,
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
@@ -606,7 +771,7 @@ private fun BudgetFormSheet(
                             .fillMaxWidth()
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                             .testTag("budget_category_dropdown"),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(SpendlyTokens.InputRadius),
                     )
                     ExposedDropdownMenu(
                         expanded = catMenuExpanded,
@@ -639,7 +804,7 @@ private fun BudgetFormSheet(
                 isError = limitError != null,
                 supportingText = limitError?.let { err -> { Text(err) } },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(SpendlyTokens.InputRadius),
             )
 
             Button(
@@ -681,7 +846,10 @@ private fun BudgetFormSheet(
                         .testTag("budget_remove_button"),
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = semantic.expenseContainer.copy(alpha = 0.4f),
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
                 ) {
                     Icon(Icons.Rounded.DeleteOutline, contentDescription = null)
                     Spacer(Modifier.padding(3.dp))

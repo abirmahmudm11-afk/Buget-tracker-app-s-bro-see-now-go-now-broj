@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -55,11 +54,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.model.MonthPeriod
 import com.example.model.ReportPeriod
 import com.example.model.TransactionType
 import com.example.ui.components.CategoryChartSlice
 import com.example.ui.components.CategoryDonutChart
+import com.example.ui.components.DailySpendingAreaChart
 import com.example.ui.components.EmptyLedgerState
 import com.example.ui.components.LedgerGroupCard
 import com.example.ui.components.MonthlyBarPoint
@@ -72,6 +73,7 @@ import com.example.util.DateFormatters
 import com.example.util.MoneyFormatter
 import com.example.viewmodel.SpendlyUiState
 import java.io.File
+import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -138,26 +140,26 @@ fun ReportsScreen(
         (((totalIncome - totalExpenses).toDouble() / totalIncome.toDouble()) * 100.0).toInt()
     } else 0
 
-    // High-contrast, distinct Nordic editorial palette
+    // High-contrast Nordic Sapphire / Forest Jade / Orange / Amber / Crimson / Fjord Teal / Violet palette
     val chartColors = if (semantic.isDark) {
         listOf(
-            Color(0xFF4CC2A5),
-            Color(0xFF6AB3E8),
-            Color(0xFFF27C89),
-            Color(0xFFEBB04D),
-            Color(0xFFB4A7EB),
-            Color(0xFF67C9D6),
-            Color(0xFFF09A6A),
+            Color(0xFF66A6DC),
+            Color(0xFF34D399),
+            Color(0xFFFB923C),
+            Color(0xFFFBBF24),
+            Color(0xFFF87171),
+            Color(0xFF4BBAD6),
+            Color(0xFFA78BFA),
         )
     } else {
         listOf(
-            Color(0xFF0F5C4D),
-            Color(0xFF1D5A8A),
-            Color(0xFFB42334),
-            Color(0xFF9A5B00),
-            Color(0xFF4F4698),
-            Color(0xFF156778),
-            Color(0xFFB54718),
+            Color(0xFF0B4F8A),
+            Color(0xFF0B7A5C),
+            Color(0xFFEA580C),
+            Color(0xFFD97706),
+            Color(0xFFDC2626),
+            Color(0xFF0D7C9E),
+            Color(0xFF7C3AED),
         )
     }
 
@@ -214,6 +216,39 @@ fun ReportsScreen(
             .sortedByDescending { it.second }
     }
 
+    val dailySpendByDay = remember(periodTransactions, currentPeriod, uiState.reportPeriod, baseCode) {
+        val targetPeriod = if (uiState.reportPeriod == ReportPeriod.LAST_MONTH) previousMonth(currentPeriod, 1) else currentPeriod
+        val daysInMonth = Calendar.getInstance().apply {
+            set(Calendar.YEAR, targetPeriod.year)
+            set(Calendar.MONTH, targetPeriod.month - 1)
+            set(Calendar.DAY_OF_MONTH, 1)
+        }.getActualMaximum(Calendar.DAY_OF_MONTH).coerceIn(28, 31)
+        val buckets = LongArray(daysInMonth)
+        val dayCal = Calendar.getInstance()
+        periodTransactions
+            .filter { it.type == TransactionType.EXPENSE }
+            .forEach { tx ->
+                dayCal.timeInMillis = tx.dateMillis
+                val day = (dayCal.get(Calendar.DAY_OF_MONTH) - 1).coerceIn(0, daysInMonth - 1)
+                buckets[day] += (uiState.convertToBase(tx.amountMinor, tx.currencyCode) ?: 0L)
+            }
+        buckets.toList()
+    }
+
+    val topMerchants = remember(periodTransactions, baseCode) {
+        periodTransactions
+            .filter { it.type == TransactionType.EXPENSE }
+            .groupBy { it.merchant.ifBlank { it.description.ifBlank { "General Expense" } } }
+            .entries
+            .map { (name, txs) ->
+                val sum = txs.sumOf { uiState.convertToBase(it.amountMinor, it.currencyCode) ?: 0L }
+                Triple(name, txs.size, sum)
+            }
+            .filter { it.third > 0L }
+            .sortedByDescending { it.third }
+            .take(5)
+    }
+
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
@@ -268,7 +303,7 @@ fun ReportsScreen(
                             .minimumInteractiveComponentSize()
                             .pressBounce(pressScale = 0.93f)
                             .testTag("reports_export_button"),
-                        shape = RoundedCornerShape(999.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, semantic.surfaceBorder),
                     ) {
@@ -299,7 +334,7 @@ fun ReportsScreen(
             val isWide = maxWidth >= 720.dp
             LazyColumn(
                 modifier = Modifier
-                    .widthIn(max = 860.dp)
+                    .widthIn(max = if (isWide) 1040.dp else 860.dp)
                     .fillMaxSize()
                     .testTag("reports_list"),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -307,8 +342,16 @@ fun ReportsScreen(
             ) {
                 item {
                     val chipColors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                         selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    val chipBorder = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = false,
+                        borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                        selectedBorderColor = MaterialTheme.colorScheme.primary,
                     )
                     Row(
                         modifier = Modifier
@@ -321,15 +364,16 @@ fun ReportsScreen(
                                 selected = uiState.reportPeriod == rp,
                                 onClick = { onSelectReportPeriod(rp) },
                                 label = { Text(rp.label) },
-                                shape = RoundedCornerShape(999.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 colors = chipColors,
+                                border = chipBorder,
                                 modifier = Modifier.pressBounce(pressScale = 0.94f).testTag("report_period_${rp.name.lowercase()}"),
                             )
                         }
                     }
                 }
 
-                // Clean Grouped 2x2 Summary Sheet
+                // Grouped 2x2 Statement KPI Sheet
                 item {
                     LedgerGroupCard {
                         Row(
@@ -338,7 +382,7 @@ fun ReportsScreen(
                                 .height(IntrinsicSize.Min),
                         ) {
                             ReportKpiCell(
-                                label = "Income",
+                                label = "INCOME",
                                 value = if (hide) "••••" else MoneyFormatter.formatMinor(totalIncome, baseCode),
                                 valueColor = semantic.income,
                                 modifier = Modifier.weight(1f),
@@ -349,7 +393,7 @@ fun ReportsScreen(
                                 color = MaterialTheme.colorScheme.outlineVariant,
                             )
                             ReportKpiCell(
-                                label = "Expenses",
+                                label = "EXPENSES",
                                 value = if (hide) "••••" else MoneyFormatter.formatMinor(totalExpenses, baseCode),
                                 valueColor = semantic.expense,
                                 modifier = Modifier.weight(1f),
@@ -362,7 +406,7 @@ fun ReportsScreen(
                                 .height(IntrinsicSize.Min),
                         ) {
                             ReportKpiCell(
-                                label = "Net Flow",
+                                label = "NET FLOW",
                                 value = if (hide) "••••" else MoneyFormatter.formatMinor(netCashFlow, baseCode, showPositivePlus = true),
                                 valueColor = if (netCashFlow >= 0) semantic.income else semantic.expense,
                                 modifier = Modifier.weight(1f),
@@ -373,13 +417,42 @@ fun ReportsScreen(
                                 color = MaterialTheme.colorScheme.outlineVariant,
                             )
                             ReportKpiCell(
-                                label = "Savings Rate",
+                                label = "SAVINGS RATE",
                                 value = if (totalIncome > 0L) "$savingsRatePct%" else "—",
                                 valueColor = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.weight(1f),
                             )
                         }
                         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        if (totalIncome > 0L || totalExpenses > 0L) {
+                            val totalFlow = (totalIncome + totalExpenses).coerceAtLeast(1L)
+                            val incomeShare = (totalIncome.toFloat() / totalFlow.toFloat()).coerceIn(0.05f, 0.95f)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(incomeShare)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(semantic.income),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f - incomeShare)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(semantic.expense),
+                                )
+                            }
+                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        }
                         val deltaText = if (prevPeriodExpenses > 0L) {
                             val pct = (((totalExpenses - prevPeriodExpenses).toDouble() / prevPeriodExpenses.toDouble()) * 100.0).toInt()
                             val dir = if (pct >= 0) "+$pct%" else "$pct%"
@@ -464,6 +537,81 @@ fun ReportsScreen(
                         }
                     }
 
+                    item {
+                        LedgerGroupCard {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Daily Outflow Rhythm", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        "Day-by-day spending intensity across the selected period",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                DailySpendingAreaChart(
+                                    dailySpendMinorByDay = dailySpendByDay,
+                                    currencyCode = baseCode,
+                                    hideBalances = hide,
+                                )
+                            }
+                        }
+                    }
+
+                    if (topMerchants.isNotEmpty()) {
+                        item {
+                            LedgerGroupCard {
+                                Column(
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Text("Top Payees & Expenses", style = MaterialTheme.typography.titleMedium)
+                                    val maxMerchant = topMerchants.maxOf { it.third }.coerceAtLeast(1L)
+                                    topMerchants.forEachIndexed { idx, (name, count, amount) ->
+                                        val ratio = (amount.toFloat() / maxMerchant.toFloat()).coerceIn(0.04f, 1f)
+                                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = "$name (${count}x)",
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                                )
+                                                Text(
+                                                    text = if (hide) "••••" else MoneyFormatter.formatMinor(amount, baseCode),
+                                                    style = MoneyRowStyle,
+                                                    color = semantic.expense,
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(5.dp)
+                                                    .clip(RoundedCornerShape(3.dp))
+                                                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth(ratio)
+                                                        .height(5.dp)
+                                                        .clip(RoundedCornerShape(3.dp))
+                                                        .background(semantic.heroGold),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     if (accountSpendings.isNotEmpty()) {
                         item {
                             LedgerGroupCard {
@@ -490,14 +638,14 @@ fun ReportsScreen(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .height(6.dp)
-                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .clip(RoundedCornerShape(3.dp))
                                                     .background(MaterialTheme.colorScheme.surfaceContainerLow),
                                             ) {
                                                 Box(
                                                     modifier = Modifier
                                                         .fillMaxWidth(ratio)
                                                         .height(6.dp)
-                                                        .clip(RoundedCornerShape(999.dp))
+                                                        .clip(RoundedCornerShape(3.dp))
                                                         .background(MaterialTheme.colorScheme.primary),
                                                 )
                                             }
@@ -543,6 +691,7 @@ fun ReportsScreen(
             confirmButton = {
                 Button(
                     onClick = { exportedFileSummary = null },
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.pressBounce(pressScale = 0.94f),
                 ) {
                     Text("Done")
@@ -565,7 +714,7 @@ private fun ReportKpiCell(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.9.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

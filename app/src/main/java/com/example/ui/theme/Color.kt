@@ -4,69 +4,69 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-// Light Palette — Airy Nordic Paper & Deep Spruce (Default Light Mode)
-val LightBackground = Color(0xFFF6F6F2)
+// Light Palette — Apple HIG Inset Grouped Canvas (#F2F2F7), Pure Elevated White & System Blue
+val LightBackground = Color(0xFFF2F2F7)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceLow = Color(0xFFF1F0EA)
-val LightSurfaceContainer = Color(0xFFE8E7E0)
-val LightSurfaceHigh = Color(0xFFDFDED6)
+val LightSurfaceLow = Color(0xFFF6F6FA)
+val LightSurfaceContainer = Color(0xFFEBEBF0)
+val LightSurfaceHigh = Color(0xFFE2E2EA)
 
-val LightPrimary = Color(0xFF0C5446)
+val LightPrimary = Color(0xFF0066CC)
 val LightOnPrimary = Color(0xFFFFFFFF)
-val LightPrimaryContainer = Color(0xFFD9EEE6)
-val LightOnPrimaryContainer = Color(0xFF07332A)
+val LightPrimaryContainer = Color(0xFFE5F1FF)
+val LightOnPrimaryContainer = Color(0xFF00366E)
 
-val LightSecondary = Color(0xFF21435A)
+val LightSecondary = Color(0xFF1C1C1E)
 val LightOnSecondary = Color(0xFFFFFFFF)
-val LightSecondaryContainer = Color(0xFFDDE8F1)
-val LightOnSecondaryContainer = Color(0xFF132736)
+val LightSecondaryContainer = Color(0xFFE8E8ED)
+val LightOnSecondaryContainer = Color(0xFF1C1C1E)
 
-val LightTertiary = Color(0xFF916E32)
+val LightTertiary = Color(0xFF0B8A56)
 val LightOnTertiary = Color(0xFFFFFFFF)
-val LightTertiaryContainer = Color(0xFFF6ECDD)
-val LightOnTertiaryContainer = Color(0xFF3D2B0D)
+val LightTertiaryContainer = Color(0xFFE1F6EC)
+val LightOnTertiaryContainer = Color(0xFF054B2E)
 
-val LightOnSurface = Color(0xFF101413)
-val LightOnSurfaceVariant = Color(0xFF565E5B)
-val LightOutline = Color(0xFF818A86)
-val LightOutlineVariant = Color(0xFFE4E3DC)
+val LightOnSurface = Color(0xFF111216)
+val LightOnSurfaceVariant = Color(0xFF4B505C)
+val LightOutline = Color(0xFF7B818E)
+val LightOutlineVariant = Color(0xFFD6D6DE)
 
-val LightError = Color(0xFFC62839)
+val LightError = Color(0xFFD92D20)
 val LightOnError = Color(0xFFFFFFFF)
-val LightErrorContainer = Color(0xFFFDE8EA)
-val LightOnErrorContainer = Color(0xFF6B101B)
+val LightErrorContainer = Color(0xFFFEE4E2)
+val LightOnErrorContainer = Color(0xFF7A271A)
 
-// Dark Palette — Composed Obsidian Slate & Sage Mint
-val DarkBackground = Color(0xFF0B0E0D)
-val DarkSurface = Color(0xFF131816)
-val DarkSurfaceLow = Color(0xFF1A201E)
-val DarkSurfaceContainer = Color(0xFF222825)
-val DarkSurfaceHigh = Color(0xFF2B322F)
+// Dark Palette — True Apple OLED Black Canvas (#000000), Elevated Graphite (#1C1C1E / #2C2C2E) & System Azure
+val DarkBackground = Color(0xFF000000)
+val DarkSurface = Color(0xFF1C1C1E)
+val DarkSurfaceLow = Color(0xFF161618)
+val DarkSurfaceContainer = Color(0xFF262629)
+val DarkSurfaceHigh = Color(0xFF323236)
 
-val DarkPrimary = Color(0xFF52CCA9)
-val DarkOnPrimary = Color(0xFF05241C)
-val DarkPrimaryContainer = Color(0xFF153A31)
-val DarkOnPrimaryContainer = Color(0xFFC2EFE2)
+val DarkPrimary = Color(0xFF4DA3FF)
+val DarkOnPrimary = Color(0xFF00244D)
+val DarkPrimaryContainer = Color(0xFF103156)
+val DarkOnPrimaryContainer = Color(0xFFDCEEFF)
 
-val DarkSecondary = Color(0xFF8FB4D4)
-val DarkOnSecondary = Color(0xFF0C2336)
-val DarkSecondaryContainer = Color(0xFF1D3448)
-val DarkOnSecondaryContainer = Color(0xFFD3E6F6)
+val DarkSecondary = Color(0xFFE5E5EA)
+val DarkOnSecondary = Color(0xFF1C1C1E)
+val DarkSecondaryContainer = Color(0xFF2C2C2E)
+val DarkOnSecondaryContainer = Color(0xFFF2F2F7)
 
-val DarkTertiary = Color(0xFFD9B66B)
-val DarkOnTertiary = Color(0xFF2B2009)
-val DarkTertiaryContainer = Color(0xFF362A14)
-val DarkOnTertiaryContainer = Color(0xFFF5E3B8)
+val DarkTertiary = Color(0xFF30D158)
+val DarkOnTertiary = Color(0xFF042D12)
+val DarkTertiaryContainer = Color(0xFF113820)
+val DarkOnTertiaryContainer = Color(0xFFCFFBE0)
 
-val DarkOnSurface = Color(0xFFEEF1EE)
-val DarkOnSurfaceVariant = Color(0xFF9EA8A4)
-val DarkOutline = Color(0xFF535D59)
-val DarkOutlineVariant = Color(0xFF232927)
+val DarkOnSurface = Color(0xFFF5F5F7)
+val DarkOnSurfaceVariant = Color(0xFFA8A8B3)
+val DarkOutline = Color(0xFF7C7C86)
+val DarkOutlineVariant = Color(0xFF38383D)
 
-val DarkError = Color(0xFFF27C89)
-val DarkOnError = Color(0xFF470C13)
-val DarkErrorContainer = Color(0xFF471B21)
-val DarkOnErrorContainer = Color(0xFFFFDADE)
+val DarkError = Color(0xFFFF453A)
+val DarkOnError = Color(0xFF470804)
+val DarkErrorContainer = Color(0xFF42171A)
+val DarkOnErrorContainer = Color(0xFFFFE5E3)
 
 @Immutable
 data class SpendlySemanticColors(
@@ -95,84 +95,83 @@ data class SpendlySemanticColors(
 
 val LightSemanticColors = SpendlySemanticColors(
     isDark = false,
-    income = Color(0xFF0D6E4E),
-    incomeContainer = Color(0xFFDCF3EA),
-    expense = Color(0xFFB42334),
-    expenseContainer = Color(0xFFFCE6E9),
-    transfer = Color(0xFF1D5A8A),
-    transferContainer = Color(0xFFE1EFFA),
-    warning = Color(0xFF9A5B00),
-    warningContainer = Color(0xFFFDF0D5),
-    slateAccent = Color(0xFF4A4E69),
-    slateContainer = Color(0xFFEAEBF2),
-    heroSurface = Color(0xFF0C231E),
-    heroSurfaceElevated = Color(0xFF153830),
-    heroBorder = Color(0xFF245246),
-    heroAccent = Color(0xFF6AE2BC),
-    heroGold = Color(0xFFD8B86E),
-    heroWarn = Color(0xFFF4C05A),
-    onHeroSurface = Color(0xFFF8FAF9),
-    onHeroSurfaceMuted = Color(0xFFAEC4BD),
-    onHeroWell = Color(0xFF15332C),
-    surfaceBorder = Color(0xFFE3E2DB),
+    income = Color(0xFF0B8A56),
+    incomeContainer = Color(0xFFE1F6EC),
+    expense = Color(0xFFD92D20),
+    expenseContainer = Color(0xFFFEE4E2),
+    transfer = Color(0xFF0066CC),
+    transferContainer = Color(0xFFE5F1FF),
+    warning = Color(0xFFC26A00),
+    warningContainer = Color(0xFFFEF0C7),
+    slateAccent = Color(0xFF4B505C),
+    slateContainer = Color(0xFFEEEEF2),
+    heroSurface = Color(0xFFFFFFFF),
+    heroSurfaceElevated = Color(0xFFF7FAFF),
+    heroBorder = Color(0xFFDCDCE3),
+    heroAccent = Color(0xFF0B8A56),
+    heroGold = Color(0xFF0066CC),
+    heroWarn = Color(0xFFC26A00),
+    onHeroSurface = Color(0xFF111216),
+    onHeroSurfaceMuted = Color(0xFF4B505C),
+    onHeroWell = Color(0xFFF2F2F7),
+    surfaceBorder = Color(0xFFE0E0E7),
 )
 
 val DarkSemanticColors = SpendlySemanticColors(
     isDark = true,
-    income = Color(0xFF52D1A2),
-    incomeContainer = Color(0xFF143A2C),
-    expense = Color(0xFFF27C89),
-    expenseContainer = Color(0xFF451C22),
-    transfer = Color(0xFF6AB3E8),
-    transferContainer = Color(0xFF163348),
-    warning = Color(0xFFEBB04D),
-    warningContainer = Color(0xFF3F2D12),
-    slateAccent = Color(0xFFB4B9D6),
-    slateContainer = Color(0xFF282B3A),
-    heroSurface = Color(0xFF131D1A),
-    heroSurfaceElevated = Color(0xFF1D2C28),
-    heroBorder = Color(0xFF2B3E38),
-    heroAccent = Color(0xFF5AD6B3),
-    heroGold = Color(0xFFE0C078),
-    heroWarn = Color(0xFFEBB04D),
-    onHeroSurface = Color(0xFFF3F6F4),
-    onHeroSurfaceMuted = Color(0xFF9EB0AA),
-    onHeroWell = Color(0xFF1C2B26),
-    surfaceBorder = Color(0xFF232927),
+    income = Color(0xFF30D158),
+    incomeContainer = Color(0xFF113820),
+    expense = Color(0xFFFF453A),
+    expenseContainer = Color(0xFF42171A),
+    transfer = Color(0xFF4DA3FF),
+    transferContainer = Color(0xFF103156),
+    warning = Color(0xFFFFD60A),
+    warningContainer = Color(0xFF3A310B),
+    slateAccent = Color(0xFFA8A8B3),
+    slateContainer = Color(0xFF262629),
+    heroSurface = Color(0xFF1C1C1E),
+    heroSurfaceElevated = Color(0xFF262629),
+    heroBorder = Color(0xFF38383D),
+    heroAccent = Color(0xFF30D158),
+    heroGold = Color(0xFF4DA3FF),
+    heroWarn = Color(0xFFFFD60A),
+    onHeroSurface = Color(0xFFF5F5F7),
+    onHeroSurfaceMuted = Color(0xFFA8A8B3),
+    onHeroWell = Color(0xFF2C2C2E),
+    surfaceBorder = Color(0xFF323237),
 )
 
 val LocalSpendlyColors = staticCompositionLocalOf { LightSemanticColors }
 
-// Restrained, high-contrast category icon tint & tonal container pairs (theme-aware)
 fun categoryColorPair(iconKey: String?, isDark: Boolean = false): Pair<Color, Color> {
     if (isDark) {
         return when (iconKey) {
-            "groceries" -> Color(0xFF52D1A2) to Color(0xFF143A2C)
-            "dining" -> Color(0xFFF09A6A) to Color(0xFF422719)
-            "housing" -> Color(0xFF7CB4E8) to Color(0xFF1A3147)
-            "transport" -> Color(0xFF67C9D6) to Color(0xFF15373D)
-            "utilities" -> Color(0xFFEBB04D) to Color(0xFF3E2D12)
-            "shopping" -> Color(0xFFF27C89) to Color(0xFF451C22)
-            "health" -> Color(0xFF59CFC2) to Color(0xFF143935)
-            "travel" -> Color(0xFFB4A7EB) to Color(0xFF2B2547)
-            "salary" -> Color(0xFF52D1A2) to Color(0xFF143A2C)
-            "freelance" -> Color(0xFF7EAEE6) to Color(0xFF1A2F4A)
-            "interest" -> Color(0xFFEBB04D) to Color(0xFF3E2D12)
-            else -> Color(0xFF5AD6B3) to Color(0xFF173D34)
+            "groceries" -> Color(0xFF34D399) to Color(0xFF103326)
+            "dining" -> Color(0xFFFB923C) to Color(0xFF3B2214)
+            "housing" -> Color(0xFF66A6DC) to Color(0xFF132D47)
+            "transport" -> Color(0xFF4BBAD6) to Color(0xFF11303B)
+            "utilities" -> Color(0xFFFBBF24) to Color(0xFF3A2B11)
+            "shopping" -> Color(0xFFF87171) to Color(0xFF3E191C)
+            "health" -> Color(0xFF4ADE80) to Color(0xFF133620)
+            "travel" -> Color(0xFFA78BFA) to Color(0xFF262042)
+            "salary" -> Color(0xFF34D399) to Color(0xFF103326)
+            "freelance" -> Color(0xFF66A6DC) to Color(0xFF132D47)
+            "interest" -> Color(0xFFFBBF24) to Color(0xFF3A2B11)
+            else -> Color(0xFF66A6DC) to Color(0xFF132D47)
         }
     }
     return when (iconKey) {
-        "groceries" -> Color(0xFF0D6E4E) to Color(0xFFDCF3EA)
-        "dining" -> Color(0xFFB54718) to Color(0xFFFCE9DF)
-        "housing" -> Color(0xFF1D4E89) to Color(0xFFE0EAF6)
-        "transport" -> Color(0xFF156778) to Color(0xFFDDF0F4)
-        "utilities" -> Color(0xFF9A5B00) to Color(0xFFFDF0D5)
-        "shopping" -> Color(0xFFB42334) to Color(0xFFFCE6E9)
-        "health" -> Color(0xFF0E6B64) to Color(0xFFDAF2EF)
-        "travel" -> Color(0xFF4F4698) to Color(0xFFEAE8F8)
-        "salary" -> Color(0xFF0D6E4E) to Color(0xFFDCF3EA)
-        "freelance" -> Color(0xFF21528C) to Color(0xFFE2ECF8)
-        "interest" -> Color(0xFF9A5B00) to Color(0xFFFDF0D5)
-        else -> Color(0xFF0F5C4D) to Color(0xFFDCEEE9)
+        "groceries" -> Color(0xFF0B7A5C) to Color(0xFFE2F5EE)
+        "dining" -> Color(0xFFEA580C) to Color(0xFFFFEDE2)
+        "housing" -> Color(0xFF0B4F8A) to Color(0xFFEAF2FA)
+        "transport" -> Color(0xFF0D7C9E) to Color(0xFFE2F4F9)
+        "utilities" -> Color(0xFFD97706) to Color(0xFFFEF3C7)
+        "shopping" -> Color(0xFFDC2626) to Color(0xFFFEECEC)
+        "health" -> Color(0xFF16A34A) to Color(0xFFE4F7EA)
+        "travel" -> Color(0xFF7C3AED) to Color(0xFFF1E9FE)
+        "salary" -> Color(0xFF0B7A5C) to Color(0xFFE2F5EE)
+        "freelance" -> Color(0xFF0B4F8A) to Color(0xFFEAF2FA)
+        "interest" -> Color(0xFFD97706) to Color(0xFFFEF3C7)
+        else -> Color(0xFF0B4F8A) to Color(0xFFEAF2FA)
     }
 }

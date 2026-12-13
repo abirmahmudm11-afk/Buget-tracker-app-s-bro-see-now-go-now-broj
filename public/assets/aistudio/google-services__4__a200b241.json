@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "386137244139",
+    "project_id": "buget-tracker-363b4",
+    "storage_bucket": "buget-tracker-363b4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:386137244139:android:408e140289e04d519219ae",
+        "android_client_info": {
+          "package_name": "com.bugettracker"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "386137244139-96056lbatm41iocol2aivd1g23p6esnk.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCWWCliDIkFjv7mecknjf2G6GnP2NWoW20"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "386137244139-96056lbatm41iocol2aivd1g23p6esnk.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

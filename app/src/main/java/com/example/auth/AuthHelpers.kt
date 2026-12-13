@@ -214,13 +214,21 @@ fun GoogleSignInButton(
     modifier: Modifier = Modifier,
     label: String = "Continue with Google",
     enabled: Boolean = true,
+    onDarkBackground: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
-    val semantic = com.example.ui.theme.SpendlyTheme.semantic
     val isInteractive = enabled && !isLoading
+
+    val containerColor = androidx.compose.ui.graphics.Color.White
+    val contentColor = androidx.compose.ui.graphics.Color(0xFF0F172A)
+    val borderStroke = if (onDarkBackground) {
+        null
+    } else {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+    }
 
     Button(
         onClick = {
@@ -244,39 +252,105 @@ fun GoogleSignInButton(
         modifier = modifier
             .fillMaxWidth()
             .height(54.dp)
-            .pressBounce(enabled = isInteractive, pressScale = 0.96f)
+            .pressBounce(enabled = isInteractive, pressScale = 0.98f)
             .testTag("google_sign_in_button"),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, semantic.heroGold.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(16.dp),
+        border = borderStroke,
         colors = ButtonDefaults.buttonColors(
-            containerColor = semantic.heroSurface,
-            contentColor = semantic.onHeroSurface,
+            containerColor = containerColor,
+            contentColor = contentColor,
+            disabledContainerColor = containerColor.copy(alpha = 0.55f),
+            disabledContentColor = contentColor.copy(alpha = 0.65f),
         ),
     ) {
         if (isLoading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(20.dp),
-                color = semantic.heroGold,
+                color = contentColor,
                 strokeWidth = 2.dp,
             )
             Spacer(Modifier.width(10.dp))
-            Text("Signing in…")
+            Text(
+                text = "Signing in…",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            )
         } else {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.AccountCircle,
-                    contentDescription = null,
-                    tint = semantic.heroGold,
-                    modifier = Modifier.size(20.dp),
-                )
+                GoogleGIcon(modifier = Modifier.size(20.dp))
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun GoogleGIcon(modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier = modifier) {
+        val strokeWidth = size.minDimension * 0.21f
+        val inset = strokeWidth / 2f
+        val arcSize = androidx.compose.ui.geometry.Size(
+            width = size.width - strokeWidth,
+            height = size.height - strokeWidth,
+        )
+        val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+        val style = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = strokeWidth,
+            cap = androidx.compose.ui.graphics.StrokeCap.Butt,
+        )
+
+        // Red top-left arc
+        drawArc(
+            color = androidx.compose.ui.graphics.Color(0xFFEA4335),
+            startAngle = -145f,
+            sweepAngle = 105f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = style,
+        )
+        // Yellow left arc
+        drawArc(
+            color = androidx.compose.ui.graphics.Color(0xFFFBBC05),
+            startAngle = 145f,
+            sweepAngle = 70f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = style,
+        )
+        // Green bottom arc
+        drawArc(
+            color = androidx.compose.ui.graphics.Color(0xFF34A853),
+            startAngle = 42f,
+            sweepAngle = 103f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = style,
+        )
+        // Blue right-bottom arc
+        drawArc(
+            color = androidx.compose.ui.graphics.Color(0xFF4285F4),
+            startAngle = -5f,
+            sweepAngle = 50f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = style,
+        )
+        // Blue horizontal bar
+        drawLine(
+            color = androidx.compose.ui.graphics.Color(0xFF4285F4),
+            start = androidx.compose.ui.geometry.Offset(size.width * 0.52f, size.height * 0.50f),
+            end = androidx.compose.ui.geometry.Offset(size.width - inset * 0.25f, size.height * 0.50f),
+            strokeWidth = strokeWidth * 0.92f,
+            cap = androidx.compose.ui.graphics.StrokeCap.Butt,
+        )
     }
 }

@@ -15,6 +15,19 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string &&
+        (
+          request.auth.token.email == 'abirmahmudm11@gmail.com' ||
+          (
+            exists(/databases/$(database)/documents/appConfig/admin) &&
+            request.auth.token.email in get(/databases/$(database)/documents/appConfig/admin).data.adminEmails
+          )
+        );
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -104,6 +117,44 @@ service cloud.firestore {
         data.defaultCategory is bool &&
         data.active is bool &&
         isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSubscription(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.merchant is string && data.merchant.size() <= 80 &&
+        data.amountMinor is int && data.amountMinor > 0 &&
+        data.currencyCode is string && data.currencyCode.size() >= 3 && data.currencyCode.size() <= 5 &&
+        data.billingCycle in ['WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY'] &&
+        data.nextBillingDateMillis is int && data.nextBillingDateMillis > 0 &&
+        data.accountId is string && data.accountId.size() <= 128 &&
+        (!('categoryId' in data) || (data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 128)) &&
+        data.status in ['ACTIVE', 'PAUSED'] &&
+        data.remindDaysBefore is int && data.remindDaysBefore >= 0 && data.remindDaysBefore <= 30 &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.brandColorHex is string && data.brandColorHex.size() >= 4 && data.brandColorHex.size() <= 12 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPublicAppConfig(data) {
+      return data.announcementEnabled is bool &&
+        data.announcementTitle is string && data.announcementTitle.size() <= 80 &&
+        data.announcementBody is string && data.announcementBody.size() <= 240 &&
+        data.guestModeEnabled is bool &&
+        (!('freeDailyAiLimit' in data) || (data.freeDailyAiLimit is int && data.freeDailyAiLimit >= 3 && data.freeDailyAiLimit <= 30)) &&
+        (!('proReminderMaxCount' in data) || (data.proReminderMaxCount is int && data.proReminderMaxCount >= 3 && data.proReminderMaxCount <= 4)) &&
+        (!('walletBridgeEnabled' in data) || data.walletBridgeEnabled is bool) &&
+        (!('subscriptionsFeatureEnabled' in data) || data.subscriptionsFeatureEnabled is bool) &&
+        data.updatedBy is string && data.updatedBy.size() >= 3 && data.updatedBy.size() <= 120 &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminConfig(data) {
+      return data.adminEmails is list && data.adminEmails.size() >= 1 && data.adminEmails.size() <= 20 &&
+        data.auditNote is string && data.auditNote.size() <= 400 &&
+        data.updatedBy is string && data.updatedBy.size() >= 3 && data.updatedBy.size() <= 120 &&
         isValidTimestamp(data.updatedAt);
     }
 
@@ -260,6 +311,62 @@ service cloud.firestore {
 
         allow delete: if isOwner(userId) && isValidId(categoryId);
       }
+
+      match /subscriptions/{subscriptionId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(subscriptionId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(subscriptionId) &&
+          incoming().keys().hasAll([
+            'userId', 'name', 'merchant', 'amountMinor', 'currencyCode',
+            'billingCycle', 'nextBillingDateMillis', 'accountId', 'status',
+            'remindDaysBefore', 'notes', 'brandColorHex', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'name', 'merchant', 'amountMinor', 'currencyCode',
+            'billingCycle', 'nextBillingDateMillis', 'accountId', 'categoryId',
+            'status', 'remindDaysBefore', 'notes', 'brandColorHex', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidSubscription(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(subscriptionId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidSubscription(incoming(), userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'merchant', 'amountMinor', 'currencyCode',
+            'billingCycle', 'nextBillingDateMillis', 'accountId', 'categoryId',
+            'status', 'remindDaysBefore', 'notes', 'brandColorHex', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(subscriptionId);
+      }
+    }
+
+    match /appConfig/public {
+      allow get: if isSignedIn();
+      allow create, update: if isAdmin() &&
+        incoming().keys().hasAll([
+          'announcementEnabled', 'announcementTitle', 'announcementBody',
+          'guestModeEnabled', 'updatedBy', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'announcementEnabled', 'announcementTitle', 'announcementBody',
+          'guestModeEnabled', 'freeDailyAiLimit', 'proReminderMaxCount',
+          'walletBridgeEnabled', 'subscriptionsFeatureEnabled',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        isValidPublicAppConfig(incoming());
+    }
+
+    match /appConfig/admin {
+      allow get: if isAdmin();
+      allow create, update: if isAdmin() &&
+        incoming().keys().hasAll(['adminEmails', 'auditNote', 'updatedBy', 'updatedAt']) &&
+        incoming().keys().hasOnly(['adminEmails', 'auditNote', 'updatedBy', 'updatedAt']) &&
+        isValidAdminConfig(incoming());
     }
   }
 }

@@ -48,6 +48,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.unit.sp
 import com.example.ui.theme.MoneyRowStyle
 import com.example.ui.theme.SpendlyTheme
 import com.example.ui.theme.SpendlyTokens
@@ -268,7 +273,7 @@ fun CategoryPieChart(
                             Box(
                                 modifier = Modifier
                                     .size(10.dp)
-                                    .clip(CircleShape)
+                                    .clip(RoundedCornerShape(3.dp))
                                     .background(slice.color),
                             )
                             Text(
@@ -345,14 +350,39 @@ fun CategoryDonutChart(
         ) {
             Canvas(
                 modifier = Modifier
-                    .size(188.dp)
+                    .size(198.dp)
                     .semantics {
                         contentDescription = "Spending breakdown chart totaling ${MoneyFormatter.formatMinor(total, currencyCode)}"
                     },
             ) {
+                val outerR = size.minDimension / 2f
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+
+                // 24 radial horology compass ticks around outer bezel
+                val tickInk = semantic.surfaceBorder
+                for (i in 0 until 24) {
+                    val angleRad = Math.toRadians((i * 15).toDouble())
+                    val innerTick = outerR - if (i % 6 == 0) 6.dp.toPx() else 3.5.dp.toPx()
+                    val sx = cx + (cos(angleRad) * innerTick).toFloat()
+                    val sy = cy + (sin(angleRad) * innerTick).toFloat()
+                    val ex = cx + (cos(angleRad) * outerR).toFloat()
+                    val ey = cy + (sin(angleRad) * outerR).toFloat()
+                    drawLine(
+                        color = if (i % 6 == 0) semantic.heroGold.copy(alpha = 0.65f) else tickInk,
+                        start = Offset(sx, sy),
+                        end = Offset(ex, ey),
+                        strokeWidth = if (i % 6 == 0) 1.5.dp.toPx() else 1.dp.toPx(),
+                    )
+                }
+
+                val bezelInset = 9.dp.toPx()
                 val strokeWidth = 20.dp.toPx()
-                val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
-                val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
+                val arcSize = Size(
+                    size.width - bezelInset * 2f - strokeWidth,
+                    size.height - bezelInset * 2f - strokeWidth,
+                )
+                val topLeft = Offset(bezelInset + strokeWidth / 2f, bezelInset + strokeWidth / 2f)
 
                 drawArc(
                     color = trackColor,
@@ -385,6 +415,17 @@ fun CategoryDonutChart(
                         ),
                     )
                     startAngle += ratio * 360f * sweepFraction
+                }
+
+                // Inner recessed hairline ring
+                val innerRingR = (arcSize.minDimension - strokeWidth) / 2f - 4.dp.toPx()
+                if (innerRingR > 10f) {
+                    drawCircle(
+                        color = semantic.surfaceBorder.copy(alpha = 0.85f),
+                        radius = innerRingR,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 0.9.dp.toPx()),
+                    )
                 }
             }
 
@@ -460,7 +501,7 @@ fun CategoryDonutChart(
                                 Box(
                                     modifier = Modifier
                                         .size(10.dp)
-                                        .clip(CircleShape)
+                                        .clip(RoundedCornerShape(3.dp))
                                         .background(slice.color),
                                 )
                                 Text(
@@ -477,7 +518,7 @@ fun CategoryDonutChart(
                             ) {
                                 Text(
                                     text = "$pct%",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Text(
@@ -492,14 +533,14 @@ fun CategoryDonutChart(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(4.dp)
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(RoundedCornerShape(3.dp))
                                 .background(MaterialTheme.colorScheme.surface),
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(animatedRatio)
                                     .height(4.dp)
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(RoundedCornerShape(3.dp))
                                     .background(slice.color),
                             )
                         }
@@ -530,6 +571,7 @@ fun MonthlyCashFlowBarChart(
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) }
 
     var barsRevealed by remember(points.size) { mutableStateOf(false) }
+    var selectedIdx by remember(points) { mutableStateOf(points.lastIndex.takeIf { it >= 0 }) }
     LaunchedEffect(points) {
         barsRevealed = true
     }
@@ -544,67 +586,175 @@ fun MonthlyCashFlowBarChart(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(9.dp).clip(CircleShape).background(semantic.income))
-                Text("Income", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(9.dp).clip(RoundedCornerShape(2.dp)).background(semantic.income))
+                    Text("Income", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(9.dp).clip(RoundedCornerShape(2.dp)).background(semantic.expense))
+                    Text("Expense", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(9.dp).clip(CircleShape).background(semantic.expense))
-                Text("Expense", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            Text(
+                text = "Tap month to inspect",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        // Selected month inspection readout pill
+        val selectedPoint = selectedIdx?.let { points.getOrNull(it) }
+        if (selectedPoint != null) {
+            val net = selectedPoint.incomeMinor - selectedPoint.expenseMinor
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(0.8.dp, semantic.surfaceBorder),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = selectedPoint.label.uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                    Text(
+                        text = "+${MoneyFormatter.formatMinor(selectedPoint.incomeMinor, currencyCode)}",
+                        style = MoneyRowStyle.copy(fontSize = 11.5.sp),
+                        color = semantic.income,
+                    )
+                    Text(
+                        text = "-${MoneyFormatter.formatMinor(selectedPoint.expenseMinor, currencyCode)}",
+                        style = MoneyRowStyle.copy(fontSize = 11.5.sp),
+                        color = semantic.expense,
+                    )
+                    Text(
+                        text = MoneyFormatter.formatMinor(net, currencyCode, showPositivePlus = true),
+                        style = MoneyRowStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Bold),
+                        color = if (net >= 0L) semantic.income else semantic.expense,
+                    )
+                }
             }
         }
 
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(156.dp)
-                .semantics {
-                    contentDescription = "Monthly income versus expense bar chart in $currencyCode"
-                },
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val steps = 3
-            for (i in 0..steps) {
-                val y = size.height * (i.toFloat() / steps.toFloat())
-                drawLine(
-                    color = gridColor,
-                    start = Offset(0f, y),
-                    end = Offset(size.width, y),
-                    strokeWidth = 1.dp.toPx(),
-                    pathEffect = if (i < steps) dashEffect else null,
+            Column(
+                modifier = Modifier.height(156.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.End,
+            ) {
+                Text(
+                    text = MoneyFormatter.formatMinor(maxVal, currencyCode),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = MoneyFormatter.formatMinor(maxVal / 2L, currencyCode),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "0",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
-            if (points.isNotEmpty()) {
-                val groupWidth = size.width / points.size
-                val barWidth = (groupWidth * 0.20f).coerceIn(12.dp.toPx(), 24.dp.toPx())
-                val gap = 6.dp.toPx()
-                val corner = CornerRadius(6.dp.toPx(), 6.dp.toPx())
-
-                points.forEachIndexed { idx, pt ->
-                    val centerX = groupWidth * idx + groupWidth / 2f
-                    val incH = (((pt.incomeMinor.toFloat() / maxVal.toFloat()) * (size.height - 8.dp.toPx())) * heightScale)
-                        .coerceAtLeast(if (pt.incomeMinor > 0L) 6.dp.toPx() else 2.dp.toPx())
-                    val expH = (((pt.expenseMinor.toFloat() / maxVal.toFloat()) * (size.height - 8.dp.toPx())) * heightScale)
-                        .coerceAtLeast(if (pt.expenseMinor > 0L) 6.dp.toPx() else 2.dp.toPx())
-
-                    drawRoundRect(
-                        color = semantic.income,
-                        topLeft = Offset(centerX - barWidth - gap / 2f, size.height - incH),
-                        size = Size(barWidth, incH),
-                        cornerRadius = corner,
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(156.dp)
+                    .semantics {
+                        contentDescription = "Monthly income versus expense bar chart in $currencyCode"
+                    }
+                    .pointerInput(points) {
+                        detectTapGestures { tap ->
+                            if (points.isNotEmpty()) {
+                                val gw = size.width / points.size.toFloat()
+                                val tapped = (tap.x / gw).toInt().coerceIn(0, points.lastIndex)
+                                selectedIdx = tapped
+                            }
+                        }
+                    },
+            ) {
+                val steps = 2
+                for (i in 0..steps) {
+                    val y = size.height * (i.toFloat() / steps.toFloat())
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = if (i < steps) dashEffect else null,
                     )
-                    drawRoundRect(
-                        color = semantic.expense,
-                        topLeft = Offset(centerX + gap / 2f, size.height - expH),
-                        size = Size(barWidth, expH),
-                        cornerRadius = corner,
-                    )
+                }
+
+                if (points.isNotEmpty()) {
+                    val groupWidth = size.width / points.size
+                    val barWidth = (groupWidth * 0.22f).coerceIn(11.dp.toPx(), 22.dp.toPx())
+                    val gap = 6.dp.toPx()
+                    val corner = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+
+                    points.forEachIndexed { idx, pt ->
+                        val centerX = groupWidth * idx + groupWidth / 2f
+                        val isSelected = selectedIdx == idx
+                        val incH = (((pt.incomeMinor.toFloat() / maxVal.toFloat()) * (size.height - 8.dp.toPx())) * heightScale)
+                            .coerceAtLeast(if (pt.incomeMinor > 0L) 6.dp.toPx() else 2.dp.toPx())
+                        val expH = (((pt.expenseMinor.toFloat() / maxVal.toFloat()) * (size.height - 8.dp.toPx())) * heightScale)
+                            .coerceAtLeast(if (pt.expenseMinor > 0L) 6.dp.toPx() else 2.dp.toPx())
+
+                        val incAlpha = if (selectedIdx == null || isSelected) 1f else 0.52f
+                        val expAlpha = if (selectedIdx == null || isSelected) 1f else 0.52f
+
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    semantic.income.copy(alpha = incAlpha),
+                                    semantic.income.copy(alpha = incAlpha * 0.72f),
+                                ),
+                                startY = size.height - incH,
+                                endY = size.height,
+                            ),
+                            topLeft = Offset(centerX - barWidth - gap / 2f, size.height - incH),
+                            size = Size(barWidth, incH),
+                            cornerRadius = corner,
+                        )
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    semantic.expense.copy(alpha = expAlpha),
+                                    semantic.expense.copy(alpha = expAlpha * 0.72f),
+                                ),
+                                startY = size.height - expH,
+                                endY = size.height,
+                            ),
+                            topLeft = Offset(centerX + gap / 2f, size.height - expH),
+                            size = Size(barWidth, expH),
+                            cornerRadius = corner,
+                        )
+                    }
                 }
             }
         }
@@ -613,21 +763,199 @@ fun MonthlyCashFlowBarChart(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceAround,
         ) {
-            points.forEach { pt ->
+            points.forEachIndexed { idx, pt ->
                 val net = pt.incomeMinor - pt.expenseMinor
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = pt.label,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
+                val isSelected = selectedIdx == idx
+                Surface(
+                    onClick = { selectedIdx = idx },
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isSelected) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent,
+                    border = if (isSelected) BorderStroke(0.8.dp, semantic.surfaceBorder) else null,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = pt.label,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = MoneyFormatter.formatMinor(net, currencyCode, showPositivePlus = true),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (net >= 0) semantic.income else semantic.expense,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Daily Outflow Area & Rhythm Chart for ReportsScreen.
+ * Uses real daily spending totals across the active month/period with smooth path gradient fill and peak marker.
+ */
+@Composable
+fun DailySpendingAreaChart(
+    dailySpendMinorByDay: List<Long>,
+    currencyCode: String,
+    hideBalances: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val semantic = SpendlyTheme.semantic
+    val maxDay = remember(dailySpendMinorByDay) { dailySpendMinorByDay.maxOrNull()?.coerceAtLeast(1L) ?: 1L }
+    val peakDayIndex = remember(dailySpendMinorByDay) {
+        val maxVal = dailySpendMinorByDay.maxOrNull() ?: 0L
+        if (maxVal > 0L) dailySpendMinorByDay.indexOfFirst { it == maxVal } else -1
+    }
+    val activeDays = remember(dailySpendMinorByDay) { dailySpendMinorByDay.count { it > 0L } }
+    val avgActiveMinor = remember(dailySpendMinorByDay) {
+        val nonZero = dailySpendMinorByDay.filter { it > 0L }
+        if (nonZero.isEmpty()) 0L else nonZero.sum() / nonZero.size
+    }
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = "PEAK DAY",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.8.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = if (hideBalances) "••••"
+                    else if (peakDayIndex >= 0) "Day ${peakDayIndex + 1} • ${MoneyFormatter.formatMinor(dailySpendMinorByDay[peakDayIndex], currencyCode)}"
+                    else "No outflows",
+                    style = MoneyRowStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                    color = semantic.expense,
+                )
+            }
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    text = "ACTIVE AVG ($activeDays DAYS)",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.8.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = if (hideBalances) "••••" else MoneyFormatter.formatMinor(avgActiveMinor, currencyCode),
+                    style = MoneyRowStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(132.dp)
+                .semantics {
+                    contentDescription = "Daily spending rhythm chart in $currencyCode"
+                },
+        ) {
+            val w = size.width
+            val h = size.height
+            val padTop = 10.dp.toPx()
+            val padBottom = 6.dp.toPx()
+            val usableH = (h - padTop - padBottom).coerceAtLeast(10f)
+
+            // Reference lines
+            drawLine(
+                color = semantic.surfaceBorder,
+                start = Offset(0f, padTop + usableH * 0.5f),
+                end = Offset(w, padTop + usableH * 0.5f),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = dashEffect,
+            )
+            drawLine(
+                color = semantic.surfaceBorder,
+                start = Offset(0f, h - padBottom),
+                end = Offset(w, h - padBottom),
+                strokeWidth = 1.dp.toPx(),
+            )
+
+            if (dailySpendMinorByDay.size >= 2) {
+                val count = dailySpendMinorByDay.size
+                val stepX = w / (count - 1).coerceAtLeast(1).toFloat()
+                val pts = dailySpendMinorByDay.mapIndexed { idx, amt ->
+                    val x = idx * stepX
+                    val y = padTop + usableH * (1f - (amt.toFloat() / maxDay.toFloat()).coerceIn(0f, 1f))
+                    Offset(x, y)
+                }
+
+                val linePath = Path().apply {
+                    moveTo(pts.first().x, pts.first().y)
+                    for (i in 1 until pts.size) {
+                        val prev = pts[i - 1]
+                        val curr = pts[i]
+                        val midX = (prev.x + curr.x) / 2f
+                        cubicTo(midX, prev.y, midX, curr.y, curr.x, curr.y)
+                    }
+                }
+                val areaPath = Path().apply {
+                    addPath(linePath)
+                    lineTo(pts.last().x, h - padBottom)
+                    lineTo(pts.first().x, h - padBottom)
+                    close()
+                }
+
+                drawPath(
+                    path = areaPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            semantic.heroGold.copy(alpha = 0.34f),
+                            semantic.heroGold.copy(alpha = 0.02f),
+                        ),
+                        startY = padTop,
+                        endY = h - padBottom,
+                    ),
+                )
+                drawPath(
+                    path = linePath,
+                    color = semantic.heroGold,
+                    style = Stroke(
+                        width = 2.2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
+                )
+
+                if (peakDayIndex in pts.indices && dailySpendMinorByDay[peakDayIndex] > 0L) {
+                    val peakPt = pts[peakDayIndex]
+                    drawCircle(
+                        color = semantic.expense,
+                        radius = 4.5.dp.toPx(),
+                        center = peakPt,
                     )
-                    Text(
-                        text = MoneyFormatter.formatMinor(net, currencyCode, showPositivePlus = true),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (net >= 0) semantic.income else semantic.expense,
+                    drawCircle(
+                        color = Color.White,
+                        radius = 2.dp.toPx(),
+                        center = peakPt,
                     )
                 }
             }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            val midDay = (dailySpendMinorByDay.size / 2).coerceAtLeast(1)
+            Text("Day 1", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Day $midDay", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Day ${dailySpendMinorByDay.size.coerceAtLeast(1)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -640,6 +968,8 @@ fun BudgetRingGauge(
     centerLabel: String,
     centerValue: String,
     modifier: Modifier = Modifier,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    labelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
@@ -681,12 +1011,12 @@ fun BudgetRingGauge(
             Text(
                 text = centerValue,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = valueColor,
             )
             Text(
                 text = centerLabel,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = labelColor,
             )
         }
     }

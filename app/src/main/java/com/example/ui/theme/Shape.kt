@@ -12,17 +12,17 @@ object SpendlyTokens {
     val SpaceXl = 24.dp
     val SpaceXxl = 32.dp
 
-    val HeroRadius = 18.dp
-    val CardRadius = 14.dp
-    val RowRadius = 12.dp
-    val InputRadius = 12.dp
+    val HeroRadius = 22.dp
+    val CardRadius = 18.dp
+    val RowRadius = 14.dp
+    val InputRadius = 13.dp
     val ChipRadius = 999.dp
 }
 
 val SpendlyShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(14.dp),
-    extraLarge = RoundedCornerShape(18.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(22.dp),
 )

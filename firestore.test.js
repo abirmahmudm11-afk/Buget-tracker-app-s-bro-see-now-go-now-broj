@@ -259,3 +259,188 @@ test("Security bounds: reject ghost fields, @DocumentId id key, future timestamp
     })
   );
 });
+
+test("Subscriptions CRUD, validation bounds, and cross-user isolation", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = new Date(Date.now() - 10000);
+  const updated = new Date(Date.now() - 1000);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("subscriptions").doc("sub_1").set({
+      userId: ALICE_UID,
+      name: "Cloud Storage",
+      merchant: "Google One",
+      amountMinor: 999,
+      currencyCode: "USD",
+      billingCycle: "MONTHLY",
+      nextBillingDateMillis: Date.now() + 7 * 86400000,
+      accountId: "acc_checking",
+      categoryId: "cat_utilities",
+      status: "ACTIVE",
+      remindDaysBefore: 2,
+      notes: "2TB plan",
+      brandColorHex: "#0B4F8A",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("subscriptions").get()
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("subscriptions").doc("sub_1").update({
+      status: "PAUSED",
+      updatedAt: updated,
+    })
+  );
+
+  // Invalid billingCycle & zero amount rejected
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("subscriptions").doc("sub_bad_cycle").set({
+      userId: ALICE_UID,
+      name: "Bad Cycle",
+      merchant: "",
+      amountMinor: 500,
+      currencyCode: "USD",
+      billingCycle: "DAILY",
+      nextBillingDateMillis: Date.now(),
+      accountId: "",
+      status: "ACTIVE",
+      remindDaysBefore: 2,
+      notes: "",
+      brandColorHex: "#0B4F8A",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("subscriptions").doc("sub_zero").set({
+      userId: ALICE_UID,
+      name: "Zero Plan",
+      merchant: "",
+      amountMinor: 0,
+      currencyCode: "USD",
+      billingCycle: "MONTHLY",
+      nextBillingDateMillis: Date.now(),
+      accountId: "",
+      status: "ACTIVE",
+      remindDaysBefore: 2,
+      notes: "",
+      brandColorHex: "#0B4F8A",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Bob cannot read or mutate Alice's subscription
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("subscriptions").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("subscriptions").doc("sub_1").delete());
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("subscriptions").doc("sub_1").delete()
+  );
+});
+
+test("Admin Console: /appConfig/public and /appConfig/admin enforce verified admin identity", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const removedAdminDb = testEnv.authenticatedContext("removed_admin", {
+    email: "toya121212x@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const unverifiedPrimaryDb = testEnv.authenticatedContext("admin_unverified", {
+    email: "abirmahmudm11@gmail.com",
+    email_verified: false,
+  }).firestore();
+  const primaryAdminDb = testEnv.authenticatedContext("admin_primary", {
+    email: "abirmahmudm11@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const coAdminDb = testEnv.authenticatedContext("admin_co", {
+    email: "co.admin@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  const now = new Date(Date.now() - 1000);
+  const publicPayload = {
+    announcementEnabled: true,
+    announcementTitle: "Release 1.1",
+    announcementBody: "Subscriptions tracker is live.",
+    guestModeEnabled: true,
+    updatedBy: "abirmahmudm11@gmail.com",
+    updatedAt: now,
+  };
+  const adminPayload = {
+    adminEmails: ["abirmahmudm11@gmail.com", "co.admin@gmail.com"],
+    auditNote: "Added co-admin",
+    updatedBy: "abirmahmudm11@gmail.com",
+    updatedAt: now,
+  };
+
+  // Unauthenticated cannot read or write appConfig
+  await assertFails(unauthDb.collection("appConfig").doc("public").get());
+  await assertFails(unauthDb.collection("appConfig").doc("admin").get());
+
+  // Non-admin, removed email, and unverified primary email cannot write public or read/write admin
+  await assertFails(aliceDb.collection("appConfig").doc("public").set(publicPayload));
+  await assertFails(aliceDb.collection("appConfig").doc("admin").get());
+  await assertFails(aliceDb.collection("appConfig").doc("admin").set(adminPayload));
+  await assertFails(removedAdminDb.collection("appConfig").doc("public").set(publicPayload));
+  await assertFails(removedAdminDb.collection("appConfig").doc("admin").get());
+  await assertFails(unverifiedPrimaryDb.collection("appConfig").doc("public").set(publicPayload));
+  await assertFails(unverifiedPrimaryDb.collection("appConfig").doc("admin").get());
+
+  // Verified primary admin can write expanded public & admin config
+  await assertSucceeds(
+    primaryAdminDb.collection("appConfig").doc("public").set({
+      ...publicPayload,
+      freeDailyAiLimit: 12,
+      proReminderMaxCount: 3,
+      walletBridgeEnabled: true,
+      subscriptionsFeatureEnabled: true,
+    })
+  );
+  await assertSucceeds(primaryAdminDb.collection("appConfig").doc("admin").set(adminPayload));
+  await assertSucceeds(primaryAdminDb.collection("appConfig").doc("admin").get());
+
+  // Out-of-bounds freeDailyAiLimit or proReminderMaxCount rejected even for primary admin
+  await assertFails(
+    primaryAdminDb.collection("appConfig").doc("public").set({
+      ...publicPayload,
+      freeDailyAiLimit: 999,
+      proReminderMaxCount: 4,
+    })
+  );
+  await assertFails(
+    primaryAdminDb.collection("appConfig").doc("public").set({
+      ...publicPayload,
+      freeDailyAiLimit: 8,
+      proReminderMaxCount: 10,
+    })
+  );
+
+  // Regular signed-in user can read public config, still blocked from admin
+  await assertSucceeds(aliceDb.collection("appConfig").doc("public").get());
+  await assertFails(aliceDb.collection("appConfig").doc("admin").get());
+
+  // Dynamic co-admin listed in /appConfig/admin can read admin config & update public config
+  await assertSucceeds(coAdminDb.collection("appConfig").doc("admin").get());
+  await assertSucceeds(
+    coAdminDb.collection("appConfig").doc("public").set({
+      ...publicPayload,
+      announcementTitle: "Updated by co-admin",
+      freeDailyAiLimit: 10,
+      proReminderMaxCount: 4,
+      walletBridgeEnabled: false,
+      subscriptionsFeatureEnabled: true,
+      updatedBy: "co.admin@gmail.com",
+    })
+  );
+});
+

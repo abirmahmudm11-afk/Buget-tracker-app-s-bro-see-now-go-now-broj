@@ -99,14 +99,14 @@ enum class CardFinishPreset(
     SAPPHIRE(
         id = "SAPPHIRE",
         label = "Sapphire",
-        swatchColor = Color(0xFF1A4B9C),
-        startColor = Color(0xFF0F2D6B),
-        midColor = Color(0xFF1A52B8),
-        endColor = Color(0xFF0A1D47),
-        backColor = Color(0xFF0D2352),
+        swatchColor = Color(0xFF0B4F8A),
+        startColor = Color(0xFF093763),
+        midColor = Color(0xFF1362A6),
+        endColor = Color(0xFF05203C),
+        backColor = Color(0xFF072A4D),
         textPrimary = Color(0xFFFFFFFF),
-        textMuted = Color(0xFFC2D7FF),
-        accentBadge = Color(0xFF8EC5FF),
+        textMuted = Color(0xFFC8E0F7),
+        accentBadge = Color(0xFF91C5F2),
         isLightSurface = false,
         goldChip = true,
     ),
@@ -483,7 +483,7 @@ fun Interactive3DWalletCard(
                 border = BorderStroke(
                     width = if (isPressed || isDragging) 1.4.dp else 1.dp,
                     color = when {
-                        isPressed || isDragging -> Color(0xFFE0C078).copy(alpha = 0.72f)
+                        isPressed || isDragging -> Color(0xFFE68A5C).copy(alpha = 0.85f)
                         effectiveIsLight -> Color.Black.copy(alpha = 0.14f)
                         else -> Color.White.copy(alpha = 0.26f)
                     },
@@ -595,6 +595,25 @@ private fun WalletCardFront(
                 } else {
                     Color.White.copy(alpha = 0.07f)
                 }
+                val microGuillocheInk = if (isLightSurface) {
+                    Color.Black.copy(alpha = 0.025f)
+                } else {
+                    Color.White.copy(alpha = 0.032f)
+                }
+                // Engraved diagonal micro-guilloche hatching
+                val hatchStep = 14.dp.toPx()
+                val h = size.height
+                var hx = -h
+                while (hx < size.width + h) {
+                    drawLine(
+                        color = microGuillocheInk,
+                        start = Offset(hx, h),
+                        end = Offset(hx + h * 0.85f, 0f),
+                        strokeWidth = 0.65.dp.toPx(),
+                    )
+                    hx += hatchStep
+                }
+
                 // Subtle globe/wave guilloche arcs typical of real payment cards
                 drawCircle(
                     color = patternInk,
@@ -615,6 +634,21 @@ private fun WalletCardFront(
                     style = Stroke(width = 0.9.dp.toPx()),
                 )
             }
+
+            // Inner recessed metallic hairline bezel
+            val inset = 6.dp.toPx()
+            val innerCorner = 14.dp.toPx()
+            drawRoundRect(
+                color = if (isLightSurface) {
+                    Color.Black.copy(alpha = 0.08f)
+                } else {
+                    Color.White.copy(alpha = 0.13f)
+                },
+                topLeft = Offset(inset, inset),
+                size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                cornerRadius = CornerRadius(innerCorner, innerCorner),
+                style = Stroke(width = 0.8.dp.toPx()),
+            )
 
             // Dynamic tilt-driven light reflection sweep
             val sweepCenter = size.width * (0.5f + sheenBias * 0.45f)
@@ -723,52 +757,120 @@ private fun WalletCardFront(
                 }
             }
 
-            // Middle Row: Realistic EMV Metallic Chip + Live Account Balance
+            // Middle Row: Precision EMV SIM-style Chip + Live Account Balance
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                EmvChipGraphic(
-                    goldChip = finish.goldChip && !hasCustomPhoto,
-                    modifier = Modifier.size(width = 40.dp, height = 28.dp),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    EmvChipGraphic(
+                        goldChip = finish.goldChip && !hasCustomPhoto,
+                        modifier = Modifier.size(width = 44.dp, height = 32.dp),
+                    )
+                    // Subtle metallic orientation arrow next to chip like real bank cards
+                    Canvas(modifier = Modifier.size(width = 7.dp, height = 10.dp)) {
+                        val path = Path().apply {
+                            moveTo(size.width, 0f)
+                            lineTo(0f, size.height * 0.5f)
+                            lineTo(size.width, size.height)
+                            close()
+                        }
+                        drawPath(path, color = textMuted.copy(alpha = 0.55f))
+                    }
+                }
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = if (account.type.isLiability) "OUTSTANDING" else "AVAILABLE BALANCE",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            letterSpacing = 0.8.sp,
+                            fontSize = 9.5.sp,
+                            letterSpacing = 0.9.sp,
+                            fontWeight = FontWeight.SemiBold,
                         ),
                         color = textMuted,
                     )
                     Text(
                         text = if (hideBalances) "••••••" else MoneyFormatter.formatMinor(balanceMinor, account.currencyCode),
-                        style = MoneyHeroStyle.copy(fontSize = 24.sp, lineHeight = 28.sp),
+                        style = MoneyHeroStyle.copy(fontSize = 23.sp, lineHeight = 27.sp),
                         color = textPrimary,
                         maxLines = 1,
                     )
                 }
             }
 
-            // Bottom Row: Masked Card Number + Real Card Network Logo
+            // Bottom Row: Masked Card Number + Valid Thru / Tier Metadata + Real Card Network Logo
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom,
             ) {
-                Text(
-                    text = digitsDisplay,
-                    style = MoneyRowStyle.copy(
-                        fontSize = 13.sp,
-                        letterSpacing = 0.8.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    color = textPrimary.copy(alpha = 0.92f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = digitsDisplay,
+                        style = MoneyRowStyle.copy(
+                            fontSize = 13.5.sp,
+                            letterSpacing = 1.1.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = textPrimary.copy(alpha = 0.94f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        val configuredValidThru = artPrefs.validThru?.takeIf { it.isNotBlank() }
+                        if (account.type.supportsCardDetails || configuredValidThru != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = "VALID\nTHRU",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 6.5.sp,
+                                        lineHeight = 7.5.sp,
+                                        letterSpacing = 0.4.sp,
+                                    ),
+                                    color = textMuted,
+                                )
+                                Text(
+                                    text = configuredValidThru ?: "--/--",
+                                    style = MoneyRowStyle.copy(
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = textPrimary.copy(alpha = 0.88f),
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = account.currencyCode,
+                                style = MoneyRowStyle.copy(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = textPrimary.copy(alpha = 0.88f),
+                            )
+                        }
+                        Text(
+                            text = if (account.type.isLiability) "CREDIT" else account.type.displayName.uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.sp,
+                                letterSpacing = 0.9.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
 
                 CardNetworkLogo(
                     brand = brand,
@@ -806,51 +908,85 @@ private fun WalletCardBack(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(vertical = 16.dp),
+                .padding(vertical = 15.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Authentic magnetic strip
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(34.dp)
-                    .background(Color(0xFF0A0C0F)),
-            )
+            // Authentic magnetic strip with subtle sheen band
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = "ISSUED BY ${account.institutionName.ifBlank { "SPENDLY VAULT" }.uppercase()}",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 7.5.sp,
+                        letterSpacing = 0.9.sp,
+                    ),
+                    color = inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF0A0C0F), Color(0xFF1F242D), Color(0xFF0A0C0F))
+                            )
+                        ),
+                )
+            }
 
-            // Signature strip + security digits + account balance details
+            // Signature strip + CVV security digits + holographic seal + balance details
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(6.dp),
-                    color = Color.White.copy(alpha = 0.88f),
+                    color = Color.White.copy(alpha = 0.92f),
+                    border = BorderStroke(0.5.dp, Color.Black.copy(alpha = 0.12f)),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = account.institutionName.ifBlank { account.name }.uppercase(),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.6.sp,
-                            ),
-                            color = Color(0xFF334155),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = "•••",
-                            style = MoneyRowStyle.copy(fontStyle = FontStyle.Italic),
-                            color = Color(0xFF0F172A),
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "AUTHORIZED SIGNATURE",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 6.5.sp,
+                                    letterSpacing = 0.6.sp,
+                                ),
+                                color = Color(0xFF64748B),
+                            )
+                            Text(
+                                text = account.institutionName.ifBlank { account.name }.uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontStyle = FontStyle.Italic,
+                                    letterSpacing = 0.5.sp,
+                                ),
+                                color = Color(0xFF334155),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = Color(0xFFF1F5F9),
+                        ) {
+                            Text(
+                                text = "CVV •••",
+                                style = MoneyRowStyle.copy(fontSize = 10.sp, fontStyle = FontStyle.Italic),
+                                color = Color(0xFF0F172A),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            )
+                        }
                     }
                 }
 
@@ -889,7 +1025,7 @@ private fun WalletCardBack(
                 }
             }
 
-            // Bottom back row: current balance + tap to flip hint + network mark
+            // Bottom back row: silver holographic prism + current balance + network mark
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -899,8 +1035,9 @@ private fun WalletCardBack(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    HolographicSecuritySeal(modifier = Modifier.size(width = 28.dp, height = 18.dp))
                     Icon(
                         imageVector = Icons.Rounded.FlipCameraAndroid,
                         contentDescription = null,
@@ -960,70 +1097,138 @@ fun EmvChipGraphic(
     goldChip: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val fillStart = if (goldChip) Color(0xFFF3DC9B) else Color(0xFFE7ECF2)
-    val fillEnd = if (goldChip) Color(0xFFC29B44) else Color(0xFFB1BBC7)
-    val traceColor = if (goldChip) Color(0xFF705315) else Color(0xFF475569)
+    val fillStart = if (goldChip) Color(0xFFFAE6A8) else Color(0xFFF1F5F9)
+    val fillMid = if (goldChip) Color(0xFFE5BA59) else Color(0xFFD2DBE6)
+    val fillEnd = if (goldChip) Color(0xFFB78A2C) else Color(0xFF9AA7B8)
+    val traceColor = if (goldChip) Color(0xFF6B4E10) else Color(0xFF475569)
+    val highlightColor = Color.White.copy(alpha = 0.55f)
 
     Canvas(modifier = modifier) {
-        val r = 6.dp.toPx()
+        val w = size.width
+        val h = size.height
+        val outerR = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+        val innerPad = 1.5.dp.toPx()
+        val innerR = CornerRadius(4.5.dp.toPx(), 4.5.dp.toPx())
+        val grooveW = 1.05.dp.toPx()
+        val bevelW = 0.55.dp.toPx()
+
+        // Outer metallic substrate bevel
         drawRoundRect(
             brush = Brush.linearGradient(
-                colors = listOf(fillStart, fillEnd),
+                colors = listOf(fillStart, fillMid, fillEnd),
+                start = Offset.Zero,
+                end = Offset(w, h),
+            ),
+            cornerRadius = outerR,
+        )
+        // Top-left metallic specular highlight edge
+        drawRoundRect(
+            color = highlightColor,
+            topLeft = Offset(0.5.dp.toPx(), 0.5.dp.toPx()),
+            size = Size(w - 1.dp.toPx(), h - 1.dp.toPx()),
+            cornerRadius = outerR,
+            style = Stroke(width = 0.7.dp.toPx()),
+        )
+        // Outer etched guard border
+        drawRoundRect(
+            color = traceColor.copy(alpha = 0.58f),
+            cornerRadius = outerR,
+            style = Stroke(width = 0.9.dp.toPx()),
+        )
+
+        // Recessed inner SIM contact zone
+        val leftX = innerPad
+        val rightX = w - innerPad
+        val topY = innerPad
+        val botY = h - innerPad
+        val col1X = w * 0.34f
+        val col2X = w * 0.66f
+        val row1Y = h * 0.34f
+        val row2Y = h * 0.66f
+        val midY = h * 0.50f
+
+        drawRoundRect(
+            color = traceColor.copy(alpha = 0.16f),
+            topLeft = Offset(leftX, topY),
+            size = Size(rightX - leftX, botY - topY),
+            cornerRadius = innerR,
+            style = Stroke(width = 0.5.dp.toPx()),
+        )
+
+        val groove = traceColor.copy(alpha = 0.70f)
+
+        // Vertical channels separating left/center/right SIM contact columns
+        drawLine(groove, Offset(col1X, topY), Offset(col1X, botY), strokeWidth = grooveW)
+        drawLine(groove, Offset(col2X, topY), Offset(col2X, botY), strokeWidth = grooveW)
+
+        // Left 3 SIM contact pads (C1, C2, C3)
+        drawLine(groove, Offset(0f, row1Y), Offset(col1X, row1Y), strokeWidth = grooveW)
+        drawLine(groove, Offset(0f, row2Y), Offset(col1X, row2Y), strokeWidth = grooveW)
+
+        // Right 3 SIM contact pads (C5, C6, C7)
+        drawLine(groove, Offset(col2X, row1Y), Offset(w, row1Y), strokeWidth = grooveW)
+        drawLine(groove, Offset(col2X, row2Y), Offset(w, row2Y), strokeWidth = grooveW)
+
+        // Center die island + chamfered bridge traces (classic ISO-7816 SIM pattern)
+        drawLine(groove, Offset(col1X, h * 0.24f), Offset(w * 0.44f, h * 0.34f), strokeWidth = grooveW)
+        drawLine(groove, Offset(col2X, h * 0.24f), Offset(w * 0.56f, h * 0.34f), strokeWidth = grooveW)
+        drawLine(groove, Offset(col1X, h * 0.76f), Offset(w * 0.44f, h * 0.66f), strokeWidth = grooveW)
+        drawLine(groove, Offset(col2X, h * 0.76f), Offset(w * 0.56f, h * 0.66f), strokeWidth = grooveW)
+
+        // Center octagonal/rounded silicon island
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                listOf(fillMid, fillStart),
+                start = Offset(w * 0.38f, h * 0.28f),
+                end = Offset(w * 0.62f, h * 0.72f),
+            ),
+            topLeft = Offset(w * 0.39f, h * 0.30f),
+            size = Size(w * 0.22f, h * 0.40f),
+            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+        )
+        drawRoundRect(
+            color = groove,
+            topLeft = Offset(w * 0.39f, h * 0.30f),
+            size = Size(w * 0.22f, h * 0.40f),
+            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+            style = Stroke(width = grooveW),
+        )
+        // Fine inner bevel highlight beside main grooves
+        drawLine(highlightColor, Offset(col1X + bevelW, topY + 1.dp.toPx()), Offset(col1X + bevelW, botY - 1.dp.toPx()), strokeWidth = bevelW)
+        drawLine(highlightColor, Offset(col2X + bevelW, topY + 1.dp.toPx()), Offset(col2X + bevelW, botY - 1.dp.toPx()), strokeWidth = bevelW)
+        drawLine(highlightColor, Offset(0.5.dp.toPx(), midY), Offset(col1X * 0.45f, midY), strokeWidth = 0.5.dp.toPx())
+    }
+}
+
+@Composable
+fun HolographicSecuritySeal(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val r = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color(0xFFCBD5E1),
+                    Color(0xFFE0F2FE),
+                    Color(0xFFDDD6FE),
+                    Color(0xFFD1FAE5),
+                    Color(0xFF94A3B8),
+                ),
                 start = Offset.Zero,
                 end = Offset(size.width, size.height),
             ),
-            cornerRadius = CornerRadius(r, r),
+            cornerRadius = r,
         )
-        drawRoundRect(
-            color = traceColor.copy(alpha = 0.45f),
-            cornerRadius = CornerRadius(r, r),
-            style = Stroke(width = 0.9.dp.toPx()),
+        drawCircle(
+            color = Color.White.copy(alpha = 0.65f),
+            radius = size.height * 0.28f,
+            center = Offset(size.width * 0.36f, size.height * 0.5f),
+            style = Stroke(width = 0.8.dp.toPx()),
         )
-        // Micro-circuit contact traces
-        val strokeW = 0.9.dp.toPx()
-        val lineAlpha = traceColor.copy(alpha = 0.52f)
-        drawLine(
-            color = lineAlpha,
-            start = Offset(size.width * 0.34f, 0f),
-            end = Offset(size.width * 0.34f, size.height),
-            strokeWidth = strokeW,
-        )
-        drawLine(
-            color = lineAlpha,
-            start = Offset(size.width * 0.66f, 0f),
-            end = Offset(size.width * 0.66f, size.height),
-            strokeWidth = strokeW,
-        )
-        drawLine(
-            color = lineAlpha,
-            start = Offset(0f, size.height * 0.36f),
-            end = Offset(size.width * 0.34f, size.height * 0.36f),
-            strokeWidth = strokeW,
-        )
-        drawLine(
-            color = lineAlpha,
-            start = Offset(0f, size.height * 0.66f),
-            end = Offset(size.width * 0.34f, size.height * 0.66f),
-            strokeWidth = strokeW,
-        )
-        drawLine(
-            color = lineAlpha,
-            start = Offset(size.width * 0.66f, size.height * 0.36f),
-            end = Offset(size.width, size.height * 0.36f),
-            strokeWidth = strokeW,
-        )
-        drawLine(
-            color = lineAlpha,
-            start = Offset(size.width * 0.66f, size.height * 0.66f),
-            end = Offset(size.width, size.height * 0.66f),
-            strokeWidth = strokeW,
-        )
-        drawRoundRect(
-            color = lineAlpha,
-            topLeft = Offset(size.width * 0.34f, size.height * 0.28f),
-            size = Size(size.width * 0.32f, size.height * 0.44f),
-            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
-            style = Stroke(width = strokeW),
+        drawCircle(
+            color = Color.White.copy(alpha = 0.55f),
+            radius = size.height * 0.28f,
+            center = Offset(size.width * 0.64f, size.height * 0.5f),
+            style = Stroke(width = 0.8.dp.toPx()),
         )
     }
 }

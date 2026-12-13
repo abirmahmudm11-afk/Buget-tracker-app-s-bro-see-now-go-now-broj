@@ -489,19 +489,20 @@ fun TransactionListItemCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(iconContainer),
-                contentAlignment = Alignment.Center,
+            Surface(
+                modifier = Modifier.size(40.dp),
+                shape = RoundedCornerShape(11.dp),
+                color = iconContainer,
+                border = BorderStroke(0.6.dp, iconTint.copy(alpha = 0.22f)),
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = category?.name ?: transaction.type.label,
-                    tint = iconTint,
-                    modifier = Modifier.size(19.dp),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = category?.name ?: transaction.type.label,
+                        tint = iconTint,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
 
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

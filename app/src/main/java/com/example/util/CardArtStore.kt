@@ -17,6 +17,7 @@ data class CardArtPreferences(
     val finishId: String? = null,
     val photoPath: String? = null,
     val logoPath: String? = null,
+    val validThru: String? = null,
 )
 
 /**
@@ -43,6 +44,7 @@ object CardArtStore {
         if (key.isBlank()) return CardArtPreferences()
         val p = prefs(context)
         val finishId = p.getString("finish_$key", null)?.takeIf { it.isNotBlank() }
+        val validThru = p.getString("valid_thru_$key", null)?.takeIf { it.isNotBlank() }
         val photoFile = File(artDir(context), "bg_$key.jpg")
         val logoFile = File(artDir(context), "logo_$key.png")
         val legacyLogo = File(artDir(context), "logo_$key.jpg")
@@ -55,6 +57,7 @@ object CardArtStore {
             finishId = finishId,
             photoPath = if (photoFile.exists() && photoFile.length() > 0L) photoFile.absolutePath else null,
             logoPath = resolvedLogo,
+            validThru = validThru,
         )
     }
 
@@ -65,6 +68,19 @@ object CardArtStore {
             editor.remove("finish_$key")
         } else {
             editor.putString("finish_$key", finishId)
+        }
+        editor.apply()
+        _version.update { it + 1 }
+    }
+
+    fun setValidThru(context: Context, key: String, validThru: String?) {
+        if (key.isBlank()) return
+        val clean = validThru?.trim()?.take(5).orEmpty()
+        val editor = prefs(context).edit()
+        if (clean.isBlank()) {
+            editor.remove("valid_thru_$key")
+        } else {
+            editor.putString("valid_thru_$key", clean)
         }
         editor.apply()
         _version.update { it + 1 }
@@ -110,6 +126,10 @@ object CardArtStore {
         if (draftFinish != null) {
             prefs(context).edit().putString("finish_$accountKey", draftFinish).remove("finish_$draftKey").apply()
         }
+        val draftValidThru = prefs(context).getString("valid_thru_$draftKey", null)
+        if (draftValidThru != null) {
+            prefs(context).edit().putString("valid_thru_$accountKey", draftValidThru).remove("valid_thru_$draftKey").apply()
+        }
         val draftBg = File(dir, "bg_$draftKey.jpg")
         val targetBg = File(dir, "bg_$accountKey.jpg")
         if (draftBg.exists()) {
@@ -127,7 +147,10 @@ object CardArtStore {
 
     fun clearAllArt(context: Context, key: String) {
         if (key.isBlank()) return
-        prefs(context).edit().remove("finish_$key").apply()
+        prefs(context).edit()
+            .remove("finish_$key")
+            .remove("valid_thru_$key")
+            .apply()
         clearCardPhoto(context, key)
         clearCardLogo(context, key)
     }

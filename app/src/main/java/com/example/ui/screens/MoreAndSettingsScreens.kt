@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,19 +22,25 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CurrencyExchange
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Info
@@ -42,6 +49,8 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -111,8 +120,15 @@ fun MoreScreen(
     onNavigateImportExport: () -> Unit,
     onNavigateCurrency: () -> Unit,
     onNavigateSettingsDetail: (String) -> Unit,
-    onTogglePreviewData: (Boolean) -> Unit,
+    onNavigateSubscriptions: () -> Unit = {},
+    onNavigateProMembership: () -> Unit = {},
+    onNavigateAiCoach: () -> Unit = {},
+    onNavigateAdmin: () -> Unit = {},
     onSignOut: () -> Unit = {},
+    isGuestMode: Boolean = false,
+    isProActive: Boolean = false,
+    onClearPreviewData: () -> Unit = {},
+    onRestoreGuestPreview: () -> Unit = {},
 ) {
     val semantic = SpendlyTheme.semantic
     var showSignOutConfirm by remember { mutableStateOf(false) }
@@ -125,98 +141,89 @@ fun MoreScreen(
             .ifBlank { "SP" }
     }
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
+    BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val isWide = maxWidth >= 720.dp
+        val maxContentWidth = if (isWide) 1040.dp else 860.dp
+
+        Column(
             modifier = Modifier
-                .widthIn(max = 860.dp)
+                .widthIn(max = maxContentWidth)
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 36.dp)
                 .testTag("more_screen_list"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "More",
-                        style = MaterialTheme.typography.headlineMedium,
-                    )
-                    Text(
-                        text = "Accounts, reports, data portability, and preferences",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "More",
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                Text(
+                    text = "Accounts, reports, data portability, and preferences",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
-            // Profile Summary Card (Nordic Spruce & Gold Ledger Hero)
-            item {
-                Surface(
-                    onClick = { onNavigateSettingsDetail("profile") },
+            // Profile Summary Card
+            Surface(
+                onClick = { onNavigateSettingsDetail("profile") },
+                modifier = Modifier
+                    .pressBounce(pressScale = 0.985f, hapticOnPress = true)
+                    .testTag("more_profile_hero"),
+                shape = RoundedCornerShape(SpendlyTokens.HeroRadius),
+                color = semantic.heroSurface,
+                border = BorderStroke(1.dp, semantic.heroBorder),
+            ) {
+                Column(
                     modifier = Modifier
-                        .touchSpringCard(pressScale = 0.98f, maxTiltDeg = 5.5f, hapticOnPress = true)
-                        .testTag("more_profile_hero"),
-                    shape = RoundedCornerShape(SpendlyTokens.HeroRadius),
-                    color = semantic.heroSurface,
-                    border = BorderStroke(1.dp, semantic.heroGold.copy(alpha = 0.28f)),
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .drawBehind {
-                                drawRect(
-                                    brush = Brush.linearGradient(
-                                        colors = listOf(semantic.heroSurfaceElevated, semantic.heroSurface),
-                                        start = Offset(0f, 0f),
-                                        end = Offset(size.width, size.height),
-                                    ),
-                                )
-                            }
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.weight(1f),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                modifier = Modifier.weight(1f),
+                            Surface(
+                                modifier = Modifier.size(48.dp),
+                                shape = CircleShape,
+                                color = semantic.onHeroWell,
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(CircleShape)
-                                        .background(semantic.onHeroWell),
-                                    contentAlignment = Alignment.Center,
-                                ) {
+                                Box(contentAlignment = Alignment.Center) {
                                     Text(
                                         text = initials,
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = semantic.heroAccent,
-                                    )
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = uiState.profileName,
-                                        style = MaterialTheme.typography.titleMedium,
                                         color = semantic.onHeroSurface,
-                                    )
-                                    Text(
-                                        text = "${uiState.defaultCurrencyCode} Base • ${uiState.selectedLanguage}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = semantic.onHeroSurfaceMuted,
                                     )
                                 }
                             }
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(semantic.onHeroWell),
-                                contentAlignment = Alignment.Center,
-                            ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = uiState.profileName,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = semantic.onHeroSurface,
+                                )
+                                Text(
+                                    text = if (isGuestMode) "Guest · ${uiState.defaultCurrencyCode} · Local device" else "${uiState.defaultCurrencyCode} · ${uiState.selectedLanguage}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = semantic.onHeroSurfaceMuted,
+                                )
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier.size(34.dp),
+                            shape = CircleShape,
+                            color = semantic.onHeroWell,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.ChevronRight,
                                     contentDescription = "Edit profile",
@@ -225,21 +232,48 @@ fun MoreScreen(
                                 )
                             }
                         }
+                    }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            ProfileStatPill("Accounts", "${uiState.activeAccounts.size}", Modifier.weight(1f))
-                            ProfileStatPill("Entries", "${uiState.transactions.size}", Modifier.weight(1f))
-                            ProfileStatPill("Budgets", "${uiState.budgets.size}", Modifier.weight(1f))
-                        }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ProfileStatPill("Accounts", "${uiState.activeAccounts.size}", Modifier.weight(1f))
+                        ProfileStatPill("Entries", "${uiState.transactions.size}", Modifier.weight(1f))
+                        ProfileStatPill("Subs", "${uiState.subscriptions.size}", Modifier.weight(1f))
                     }
                 }
             }
 
-            // Financial Management Group
-            item {
+            MoreSectionGroup(title = "Membership") {
+                MoreMenuRow(
+                    icon = Icons.Rounded.WorkspacePremium,
+                    iconTint = if (isProActive) semantic.income else MaterialTheme.colorScheme.primary,
+                    iconBg = if (isProActive) semantic.incomeContainer else MaterialTheme.colorScheme.primaryContainer,
+                    title = if (isProActive) "Spendly Pro · Active" else "Spendly Pro Subscription",
+                    subtitle = if (isProActive) {
+                        "Auto-renewing Google Play plan enabled"
+                    } else {
+                        "Automatic monthly & yearly plans via Google Play"
+                    },
+                    onClick = onNavigateProMembership,
+                    testTag = "more_pro_membership",
+                )
+            }
+
+            MoreSectionGroup(title = "AI & Smart Coaching") {
+                MoreMenuRow(
+                    icon = Icons.Rounded.AutoAwesome,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    iconBg = MaterialTheme.colorScheme.primaryContainer,
+                    title = "AI Partners & Tutorials",
+                    subtitle = "Business Partner, Strict Mom, Best Friend · Moods & App Control",
+                    onClick = onNavigateAiCoach,
+                    testTag = "more_ai_coach",
+                )
+            }
+
+            val financeSection: @Composable () -> Unit = {
                 MoreSectionGroup(title = "Finance & Data") {
                     MoreMenuRow(
                         icon = Icons.Rounded.AccountBalance,
@@ -250,11 +284,23 @@ fun MoreScreen(
                         onClick = onNavigateAccounts,
                         testTag = "more_accounts",
                     )
+                    if (uiState.publicAppConfig.subscriptionsFeatureEnabled) {
+                        MoreDivider()
+                        MoreMenuRow(
+                            icon = Icons.Rounded.Autorenew,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            iconBg = MaterialTheme.colorScheme.primaryContainer,
+                            title = "Subscriptions & Bills",
+                            subtitle = if (uiState.subscriptions.isEmpty()) "Track recurring charges & renewals" else "${uiState.subscriptions.size} tracked • Burn ${MoneyFormatter.formatMinor(uiState.monthlySubscriptionBurnBaseMinor, uiState.defaultCurrencyCode)}/mo",
+                            onClick = onNavigateSubscriptions,
+                            testTag = "more_subscriptions",
+                        )
+                    }
                     MoreDivider()
                     MoreMenuRow(
                         icon = Icons.Rounded.BarChart,
-                        iconTint = semantic.warning,
-                        iconBg = semantic.warningContainer,
+                        iconTint = MaterialTheme.colorScheme.secondary,
+                        iconBg = MaterialTheme.colorScheme.secondaryContainer,
                         title = "Reports & Analytics",
                         subtitle = "Cash flow, category breakdown & trends",
                         onClick = onNavigateReports,
@@ -283,8 +329,7 @@ fun MoreScreen(
                 }
             }
 
-            // Preferences Group
-            item {
+            val preferencesSection: @Composable () -> Unit = {
                 MoreSectionGroup(title = "Preferences") {
                     MoreMenuRow(
                         icon = Icons.Rounded.CurrencyExchange,
@@ -328,9 +373,22 @@ fun MoreScreen(
                 }
             }
 
+            if (isWide) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Box(modifier = Modifier.weight(1f)) { financeSection() }
+                    Box(modifier = Modifier.weight(1f)) { preferencesSection() }
+                }
+            } else {
+                financeSection()
+                preferencesSection()
+            }
+
             // Profile & About Group
-            item {
-                MoreSectionGroup(title = "Profile & Support") {
+            MoreSectionGroup(title = "Profile & Support") {
                     MoreMenuRow(
                         icon = Icons.Rounded.Person,
                         iconTint = semantic.transfer,
@@ -361,67 +419,74 @@ fun MoreScreen(
                         testTag = "more_about",
                     )
                 }
+
+            if (uiState.isAdmin) {
+                MoreSectionGroup(title = "Administration") {
+                    MoreMenuRow(
+                        icon = Icons.Rounded.AdminPanelSettings,
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        iconBg = MaterialTheme.colorScheme.primaryContainer,
+                        title = "Admin Console",
+                        subtitle = "Broadcasts, guest policy & operator allowlist",
+                        onClick = onNavigateAdmin,
+                        testTag = "more_admin_console",
+                    )
+                }
             }
 
-            // Client Portfolio Data Switch for inspecting Empty vs Populated UI
-            item {
-                LedgerGroupCard {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = "Preloaded Client Portfolio",
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            Text(
-                                text = "Toggle off to clear ledger records or on to restore the starter portfolio.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = uiState.isPreviewDataActive,
-                            onCheckedChange = onTogglePreviewData,
-                            modifier = Modifier.testTag("more_preview_data_switch"),
+            if (isGuestMode && (uiState.isPreviewDataActive || (uiState.accounts.isEmpty() && uiState.transactions.isEmpty()))) {
+                MoreSectionGroup(title = "Guest Preview Workspace") {
+                    if (uiState.isPreviewDataActive) {
+                        MoreMenuRow(
+                            icon = Icons.Rounded.DeleteOutline,
+                            iconTint = semantic.expense,
+                            iconBg = semantic.expenseContainer,
+                            title = "Clear Preview Data",
+                            subtitle = "Remove global sample cards & start with an empty workspace",
+                            onClick = onClearPreviewData,
+                            testTag = "more_clear_preview_button",
+                        )
+                    } else {
+                        MoreMenuRow(
+                            icon = Icons.Rounded.Visibility,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            iconBg = MaterialTheme.colorScheme.primaryContainer,
+                            title = "Load Preview Data",
+                            subtitle = "Populate sample global cards, transactions & bills",
+                            onClick = onRestoreGuestPreview,
+                            testTag = "more_load_preview_button",
                         )
                     }
                 }
             }
 
             // Account Session / Sign Out
-            item {
-                LedgerGroupCard {
-                    MoreMenuRow(
-                        icon = Icons.AutoMirrored.Rounded.Logout,
-                        iconTint = semantic.expense,
-                        iconBg = semantic.expenseContainer,
-                        title = "Sign Out",
-                        subtitle = "Switch Google account or lock session",
-                        onClick = { showSignOutConfirm = true },
-                        testTag = "more_sign_out",
-                    )
-                }
+            LedgerGroupCard {
+                MoreMenuRow(
+                    icon = Icons.AutoMirrored.Rounded.Logout,
+                    iconTint = semantic.expense,
+                    iconBg = semantic.expenseContainer,
+                    title = if (isGuestMode) "Exit Guest Mode" else "Sign Out",
+                    subtitle = if (isGuestMode) "Return to sign-in screen or connect Google" else "Switch Google account or lock session",
+                    onClick = { showSignOutConfirm = true },
+                    testTag = "more_sign_out",
+                )
             }
 
-            item { Spacer(Modifier.height(16.dp)) }
+            Spacer(Modifier.height(16.dp))
         }
     }
 
     if (showSignOutConfirm) {
         AlertDialog(
             onDismissRequest = { showSignOutConfirm = false },
-            title = { Text("Sign Out?") },
-            text = { Text("You will be returned to the sign-in screen. Your cloud ledger remains safely synced.") },
+            title = { Text(if (isGuestMode) "Exit Guest Mode?" else "Sign Out?") },
+            text = {
+                Text(
+                    if (isGuestMode) "Your guest data stays saved on this device. You can sign in with Google or resume guest mode anytime."
+                    else "You will be returned to the sign-in screen. Your cloud ledger remains safely synced."
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -434,12 +499,17 @@ fun MoreScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("Sign Out")
+                    Text(if (isGuestMode) "Exit Guest" else "Sign Out")
                 }
             },
             dismissButton = {
                 OutlinedButton(
                     onClick = { showSignOutConfirm = false },
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
                     modifier = Modifier.pressBounce(pressScale = 0.94f),
                     shape = RoundedCornerShape(12.dp),
                 ) {
@@ -458,7 +528,7 @@ private fun ProfileStatPill(
 ) {
     val semantic = SpendlyTheme.semantic
     Surface(
-        modifier = modifier.touchSpringCard(pressScale = 0.96f, maxTiltDeg = 6f),
+        modifier = modifier,
         shape = RoundedCornerShape(12.dp),
         color = semantic.onHeroWell,
     ) {
@@ -532,7 +602,7 @@ fun CategoriesScreen(
                             .padding(end = 12.dp)
                             .pressBounce(pressScale = 0.94f)
                             .testTag("cat_add_button"),
-                        shape = RoundedCornerShape(999.dp),
+                        shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -575,19 +645,20 @@ fun CategoriesScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(catBg),
-                                    contentAlignment = Alignment.Center,
+                                Surface(
+                                    modifier = Modifier.size(42.dp),
+                                    shape = RoundedCornerShape(11.dp),
+                                    color = catBg,
+                                    border = BorderStroke(1.dp, catTint.copy(alpha = 0.22f)),
                                 ) {
-                                    Icon(
-                                        categoryIconFor(cat.iconKey),
-                                        contentDescription = null,
-                                        tint = catTint,
-                                        modifier = Modifier.size(19.dp),
-                                    )
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            categoryIconFor(cat.iconKey),
+                                            contentDescription = null,
+                                            tint = catTint,
+                                            modifier = Modifier.size(19.dp),
+                                        )
+                                    }
                                 }
                                 Column {
                                     Text(
@@ -602,14 +673,15 @@ fun CategoriesScreen(
                                 }
                             }
                             Surface(
-                                shape = RoundedCornerShape(999.dp),
+                                shape = RoundedCornerShape(7.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, semantic.surfaceBorder),
                             ) {
                                 Text(
                                     text = if (cat.isDefault) "Default" else "Custom",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                                 )
                             }
                         }
@@ -702,6 +774,11 @@ fun CategoriesScreen(
                         nameError = null
                         showAddDialog = false
                     },
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
                     shape = RoundedCornerShape(12.dp),
                 ) { Text("Cancel") }
             },
@@ -716,7 +793,7 @@ fun ImportExportScreen(
     onNavigateBack: () -> Unit,
     isDuplicateCandidate: (dateMillis: Long, amountMinor: Long, description: String, accountId: String) -> Boolean,
     onCommitCsvImport: (rows: List<CsvImportRow>, destinationAccountId: String, currencyCode: String) -> Int,
-    onRestoreBackupSample: () -> Unit,
+    initialCsvText: String = "",
 ) {
     val context = LocalContext.current
     val semantic = SpendlyTheme.semantic
@@ -738,19 +815,8 @@ fun ImportExportScreen(
     BackHandler(enabled = wizardStep > 0) {
         wizardStep = 0
     }
-    var rawCsvText by remember {
-        mutableStateOf(
-            """
-            Date,Description,Amount,Type
-            2026-11-18,Blue Bottle Coffee,6.75,Expense
-            2026-11-17,City Metro Transit Pass,34.00,Expense
-            2026-11-15,Bi-weekly Payroll Deposit,4850.00,Income
-            2026-11-14,Invalid Zero Entry,0.00,Expense
-            """.trimIndent()
-        )
-    }
+    var rawCsvText by remember { mutableStateOf(initialCsvText) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
-    var showRestoreConfirm by remember { mutableStateOf(false) }
     var accountDropdown by remember { mutableStateOf(false) }
 
     val parsedRows = remember(rawCsvText, destAccountId, importCurrency, wizardStep) {
@@ -794,59 +860,60 @@ fun ImportExportScreen(
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter,
         ) {
-            LazyColumn(
+            Column(
                 modifier = Modifier
                     .widthIn(max = 860.dp)
-                    .fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (wizardStep == 0) {
-                    item {
-                        LedgerGroupCard {
-                            Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    LedgerGroupCard {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                "CSV Statement Import",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                "Spendly validates rows, maps columns, checks for duplicates, and previews errors before importing. Existing records are never overwritten.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            OutlinedTextField(
+                                value = rawCsvText,
+                                onValueChange = { rawCsvText = it },
+                                label = { Text("CSV Content (Edit or paste bank CSV)") },
+                                placeholder = {
+                                    Text("Date,Description,Amount,Type\n2026-11-18,Coffee Shop,6.75,Expense")
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("csv_raw_input"),
+                                minLines = 4,
+                                shape = RoundedCornerShape(SpendlyTokens.InputRadius),
+                            )
+                            Button(
+                                onClick = { wizardStep = 1 },
+                                enabled = uiState.activeAccounts.isNotEmpty() && rawCsvText.isNotBlank(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .pressBounce(enabled = uiState.activeAccounts.isNotEmpty() && rawCsvText.isNotBlank(), pressScale = 0.96f)
+                                    .testTag("csv_preview_button"),
+                                shape = RoundedCornerShape(12.dp),
                             ) {
-                                Text(
-                                    "CSV Statement Import",
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                Text(
-                                    "Spendly validates rows, maps columns, checks for duplicates, and previews errors before importing. Existing records are never overwritten.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                OutlinedTextField(
-                                    value = rawCsvText,
-                                    onValueChange = { rawCsvText = it },
-                                    label = { Text("CSV Content (Edit or paste bank CSV)") },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("csv_raw_input"),
-                                    minLines = 4,
-                                    shape = RoundedCornerShape(SpendlyTokens.InputRadius),
-                                )
-                                Button(
-                                    onClick = { wizardStep = 1 },
-                                    enabled = uiState.activeAccounts.isNotEmpty() && rawCsvText.isNotBlank(),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(50.dp)
-                                        .pressBounce(enabled = uiState.activeAccounts.isNotEmpty() && rawCsvText.isNotBlank(), pressScale = 0.96f)
-                                        .testTag("csv_preview_button"),
-                                    shape = RoundedCornerShape(12.dp),
-                                ) {
-                                    Icon(Icons.Rounded.FileUpload, contentDescription = null)
-                                    Spacer(Modifier.size(6.dp))
-                                    Text(if (uiState.activeAccounts.isEmpty()) "Create an Account First" else "Preview & Map CSV")
-                                }
+                                Icon(Icons.Rounded.FileUpload, contentDescription = null)
+                                Spacer(Modifier.size(6.dp))
+                                Text(if (uiState.activeAccounts.isEmpty()) "Create an Account First" else "Preview & Map CSV")
                             }
                         }
                     }
 
-                    item {
-                        LedgerGroupCard {
+                    LedgerGroupCard {
                             Column(
                                 modifier = Modifier.padding(18.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -876,13 +943,17 @@ fun ImportExportScreen(
                                             file.writeText(body)
                                             statusMessage = "Exported ${uiState.transactions.size} transactions to ${file.name}."
                                         },
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            contentColor = MaterialTheme.colorScheme.primary,
+                                        ),
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(48.dp)
                                             .pressBounce(pressScale = 0.95f)
                                             .testTag("csv_export_button"),
                                         shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, semantic.surfaceBorder),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
                                     ) {
                                         Icon(Icons.Rounded.FileDownload, contentDescription = null)
                                         Spacer(Modifier.size(4.dp))
@@ -894,81 +965,70 @@ fun ImportExportScreen(
                                             file.writeText("{\"accounts\":${uiState.accounts.size},\"transactions\":${uiState.transactions.size},\"budgets\":${uiState.budgets.size}}")
                                             statusMessage = "Created JSON backup (${file.name}, ${file.length()} bytes)."
                                         },
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            contentColor = MaterialTheme.colorScheme.onSurface,
+                                        ),
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(48.dp)
                                             .pressBounce(pressScale = 0.95f)
                                             .testTag("backup_export_button"),
                                         shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, semantic.surfaceBorder),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
                                     ) {
                                         Text("Export Backup")
                                     }
                                 }
-                                OutlinedButton(
-                                    onClick = { showRestoreConfirm = true },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .pressBounce(pressScale = 0.96f)
-                                        .testTag("restore_snapshot_button"),
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, semantic.surfaceBorder),
-                                ) {
-                                    Text("Restore Preview Snapshot")
-                                }
                             }
                         }
-                    }
                 } else {
-                    item {
-                        LedgerGroupCard {
-                            Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    LedgerGroupCard {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                "Step 2: Map Destination & Currency",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            val destAcc = uiState.accountById(destAccountId)
+                            ExposedDropdownMenuBox(
+                                expanded = accountDropdown,
+                                onExpandedChange = { accountDropdown = !accountDropdown },
                             ) {
-                                Text(
-                                    "Step 2: Map Destination & Currency",
-                                    style = MaterialTheme.typography.titleMedium,
+                                OutlinedTextField(
+                                    value = destAcc?.name ?: "Select account",
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text("Destination Account") },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountDropdown) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                    shape = RoundedCornerShape(SpendlyTokens.InputRadius),
                                 )
-                                val destAcc = uiState.accountById(destAccountId)
-                                ExposedDropdownMenuBox(
+                                ExposedDropdownMenu(
                                     expanded = accountDropdown,
-                                    onExpandedChange = { accountDropdown = !accountDropdown },
+                                    onDismissRequest = { accountDropdown = false },
                                 ) {
-                                    OutlinedTextField(
-                                        value = destAcc?.name ?: "Select account",
-                                        onValueChange = {},
-                                        readOnly = true,
-                                        label = { Text("Destination Account") },
-                                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountDropdown) },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                                        shape = RoundedCornerShape(SpendlyTokens.InputRadius),
-                                    )
-                                    ExposedDropdownMenu(
-                                        expanded = accountDropdown,
-                                        onDismissRequest = { accountDropdown = false },
-                                    ) {
-                                        uiState.activeAccounts.forEach { acc ->
-                                            DropdownMenuItem(
-                                                text = { Text("${acc.name} (${acc.currencyCode})") },
-                                                onClick = {
-                                                    destAccountId = acc.id
-                                                    importCurrency = acc.currencyCode
-                                                    accountDropdown = false
-                                                },
-                                            )
-                                        }
+                                    uiState.activeAccounts.forEach { acc ->
+                                        DropdownMenuItem(
+                                            text = { Text("${acc.name} (${acc.currencyCode})") },
+                                            onClick = {
+                                                destAccountId = acc.id
+                                                importCurrency = acc.currencyCode
+                                                accountDropdown = false
+                                            },
+                                        )
                                     }
                                 }
-                                Text(
-                                    "Columns mapped: Date -> Transaction Date, Description -> Merchant/Desc, Amount -> $importCurrency",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
                             }
+                            Text(
+                                "Columns mapped: Date -> Transaction Date, Description -> Merchant/Desc, Amount -> $importCurrency",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
 
@@ -976,100 +1036,102 @@ fun ImportExportScreen(
                     val dupCount = parsedRows.count { it.isDuplicate }
                     val errCount = parsedRows.count { it.errorMessage != null }
 
-                    item {
-                        Text(
-                            text = "Preview: $validCount ready • $dupCount duplicate(s) skipped • $errCount error(s)",
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                    }
+                    Text(
+                        text = "Preview: $validCount ready • $dupCount duplicate(s) skipped • $errCount error(s)",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
 
-                    items(parsedRows, key = { it.rowNumber }) { row ->
-                        Surface(
-                            shape = RoundedCornerShape(SpendlyTokens.RowRadius),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, semantic.surfaceBorder),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                    parsedRows.forEach { row ->
+                        androidx.compose.runtime.key(row.rowNumber) {
+                            Surface(
+                                shape = RoundedCornerShape(SpendlyTokens.RowRadius),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, semantic.surfaceBorder),
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        "Row ${row.rowNumber}: ${row.description}",
-                                        style = MaterialTheme.typography.titleSmall,
-                                    )
-                                    Text(
-                                        "${row.dateText} • ${row.amountText} ($importCurrency)",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    row.errorMessage?.let {
-                                        Text(it, style = MaterialTheme.typography.bodySmall, color = semantic.expense)
-                                    }
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = when {
-                                        row.errorMessage != null -> semantic.expenseContainer
-                                        row.isDuplicate -> semantic.warningContainer
-                                        else -> semantic.incomeContainer
-                                    },
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(
-                                        text = when {
-                                            row.errorMessage != null -> "Error"
-                                            row.isDuplicate -> "Duplicate"
-                                            else -> "Ready"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            "Row ${row.rowNumber}: ${row.description}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                        Text(
+                                            "${row.dateText} • ${row.amountText} ($importCurrency)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        row.errorMessage?.let {
+                                            Text(it, style = MaterialTheme.typography.bodySmall, color = semantic.expense)
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(7.dp),
                                         color = when {
-                                            row.errorMessage != null -> semantic.expense
-                                            row.isDuplicate -> semantic.warning
-                                            else -> semantic.income
+                                            row.errorMessage != null -> semantic.expenseContainer
+                                            row.isDuplicate -> semantic.warningContainer
+                                            else -> semantic.incomeContainer
                                         },
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    )
+                                    ) {
+                                        Text(
+                                            text = when {
+                                                row.errorMessage != null -> "Error"
+                                                row.isDuplicate -> "Duplicate"
+                                                else -> "Ready"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = when {
+                                                row.errorMessage != null -> semantic.expense
+                                                row.isDuplicate -> semantic.warning
+                                                else -> semantic.income
+                                            },
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { wizardStep = 0 },
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                                .pressBounce(pressScale = 0.95f)
+                                .testTag("csv_back_step_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
                         ) {
-                            OutlinedButton(
-                                onClick = { wizardStep = 0 },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(50.dp)
-                                    .pressBounce(pressScale = 0.95f)
-                                    .testTag("csv_back_step_button"),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, semantic.surfaceBorder),
-                            ) {
-                                Text("Back")
-                            }
-                            Button(
-                                onClick = {
-                                    val count = onCommitCsvImport(parsedRows, destAccountId, importCurrency)
-                                    wizardStep = 0
-                                    statusMessage = "Imported $count new transaction(s). Duplicates and invalid rows were skipped."
-                                },
-                                enabled = validCount > 0,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(50.dp)
-                                    .pressBounce(enabled = validCount > 0, pressScale = 0.95f)
-                                    .testTag("csv_confirm_import_button"),
-                                shape = RoundedCornerShape(12.dp),
-                            ) {
-                                Text("Confirm Import ($validCount)")
-                            }
+                            Text("Back")
+                        }
+                        Button(
+                            onClick = {
+                                val count = onCommitCsvImport(parsedRows, destAccountId, importCurrency)
+                                wizardStep = 0
+                                statusMessage = "Imported $count new transaction(s). Duplicates and invalid rows were skipped."
+                            },
+                            enabled = validCount > 0,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                                .pressBounce(enabled = validCount > 0, pressScale = 0.95f)
+                                .testTag("csv_confirm_import_button"),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text("Confirm Import ($validCount)")
                         }
                     }
                 }
@@ -1087,35 +1149,6 @@ fun ImportExportScreen(
                     onClick = { statusMessage = null },
                     shape = RoundedCornerShape(12.dp),
                 ) { Text("OK") }
-            },
-        )
-    }
-
-    if (showRestoreConfirm) {
-        AlertDialog(
-            onDismissRequest = { showRestoreConfirm = false },
-            title = { Text("Confirm Backup Restoration") },
-            text = {
-                Text("Restoring the preview snapshot will replace your current accounts, transactions, and budgets with the starter preview ledger. Continue?")
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onRestoreBackupSample()
-                        showRestoreConfirm = false
-                        statusMessage = "Restored snapshot successfully."
-                    },
-                    modifier = Modifier.testTag("confirm_restore_button"),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Text("Restore")
-                }
-            },
-            dismissButton = {
-                OutlinedButton(
-                    onClick = { showRestoreConfirm = false },
-                    shape = RoundedCornerShape(12.dp),
-                ) { Text("Cancel") }
             },
         )
     }
@@ -1196,7 +1229,7 @@ fun CurrencySettingsScreen(
                                 )
                             }
                             Surface(
-                                shape = RoundedCornerShape(999.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.primary,
                             ) {
                                 Text(
@@ -1253,8 +1286,9 @@ fun CurrencySettingsScreen(
                                 )
                             }
                             Surface(
-                                shape = RoundedCornerShape(999.dp),
+                                shape = RoundedCornerShape(7.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, semantic.surfaceBorder),
                             ) {
                                 Text(
                                     text = "${spec.minorDecimals} dec",
@@ -1293,6 +1327,7 @@ fun SettingsDetailScreen(
     onUpdatePreferences: (profileName: String?, budgetAlerts: Boolean?, weeklyDigest: Boolean?, hideBalances: Boolean?) -> Unit,
     onUpdateDailyReminder: (Boolean) -> Unit = {},
     onSignOut: () -> Unit = {},
+    isGuestMode: Boolean = false,
 ) {
     val context = LocalContext.current
     val title = when (section) {
@@ -1314,8 +1349,14 @@ fun SettingsDetailScreen(
     ) { granted ->
         if (!granted) {
             when (pendingNotifToggle) {
-                "alerts" -> onUpdatePreferences(null, false, null, null)
-                "digest" -> onUpdatePreferences(null, null, false, null)
+                "alerts" -> {
+                    SpendlyNotificationHelper.setBudgetAlertsEnabled(context, false)
+                    onUpdatePreferences(null, false, null, null)
+                }
+                "digest" -> {
+                    SpendlyNotificationHelper.setWeeklyDigestEnabled(context, false)
+                    onUpdatePreferences(null, null, false, null)
+                }
                 "daily" -> {
                     onUpdateDailyReminder(false)
                     SpendlyNotificationHelper.updateDailyReminderSchedule(context, false)
@@ -1369,8 +1410,8 @@ fun SettingsDetailScreen(
                         item {
                             MoreSectionGroup(title = "Theme") {
                                 listOf(
-                                    ThemeMode.LIGHT to "Light (Nordic Paper)",
-                                    ThemeMode.DARK to "Dark (Nordic Slate)",
+                                    ThemeMode.LIGHT to "Light",
+                                    ThemeMode.DARK to "Dark",
                                     ThemeMode.SYSTEM to "Match System Setting",
                                 ).forEachIndexed { idx, (mode, label) ->
                                     if (idx > 0) {
@@ -1453,6 +1494,28 @@ fun SettingsDetailScreen(
                     }
 
                     "notifications" -> {
+                        val allMuted = !uiState.budgetAlertsEnabled && !uiState.weeklyDigestEnabled && !uiState.dailyReminderEnabled
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (allMuted) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("notifications_status_banner"),
+                            ) {
+                                Text(
+                                    text = if (allMuted) {
+                                        "All notifications & scheduled reminders are OFF. Spendly will stay 100% silent in the background."
+                                    } else {
+                                        "Only enabled categories below can fire. Toggle any switch off to cancel its alarms and clear active alerts immediately."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(14.dp),
+                                )
+                            }
+                        }
                         item {
                             PreferenceToggleCard(
                                 title = "Budget Threshold Alerts",
@@ -1463,6 +1526,7 @@ fun SettingsDetailScreen(
                                         pendingNotifToggle = "alerts"
                                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     }
+                                    SpendlyNotificationHelper.setBudgetAlertsEnabled(context, enabled)
                                     onUpdatePreferences(null, enabled, null, null)
                                 },
                                 switchTestTag = "toggle_budget_alerts",
@@ -1478,6 +1542,7 @@ fun SettingsDetailScreen(
                                         pendingNotifToggle = "digest"
                                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     }
+                                    SpendlyNotificationHelper.setWeeklyDigestEnabled(context, enabled)
                                     onUpdatePreferences(null, null, enabled, null)
                                 },
                                 switchTestTag = "toggle_weekly_digest",
@@ -1486,7 +1551,7 @@ fun SettingsDetailScreen(
                         item {
                             PreferenceToggleCard(
                                 title = "Daily Evening Check-In",
-                                subtitle = "Gentle 8:00 PM reminder to log daily expenses.",
+                                subtitle = "Optional 8:00 PM reminder to log daily expenses.",
                                 checked = uiState.dailyReminderEnabled,
                                 onCheckedChange = { enabled ->
                                     if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !SpendlyNotificationHelper.hasPermission(context)) {
@@ -1581,12 +1646,15 @@ fun SettingsDetailScreen(
                                     .pressBounce(pressScale = 0.96f)
                                     .testTag("profile_sign_out_button"),
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.75f)),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                                    contentColor = MaterialTheme.colorScheme.error,
+                                ),
                             ) {
                                 Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.size(8.dp))
-                                Text("Sign Out")
+                                Text(if (isGuestMode) "Exit Guest Mode" else "Sign Out")
                             }
                         }
                     }
@@ -1634,12 +1702,17 @@ fun SettingsDetailScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("Sign Out")
+                    Text(if (isGuestMode) "Exit Guest" else "Sign Out")
                 }
             },
             dismissButton = {
                 OutlinedButton(
                     onClick = { showSignOutConfirm = false },
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     Text("Cancel")
@@ -1696,19 +1769,20 @@ private fun MoreMenuRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(iconBg),
-                    contentAlignment = Alignment.Center,
+                Surface(
+                    modifier = Modifier.size(42.dp),
+                    shape = RoundedCornerShape(11.dp),
+                    color = iconBg,
+                    border = BorderStroke(1.dp, iconTint.copy(alpha = 0.22f)),
                 ) {
-                    Icon(
-                        icon,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(19.dp),
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            icon,
+                            contentDescription = null,
+                            tint = iconTint,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
@@ -1734,7 +1808,7 @@ private fun MoreMenuRow(
 @Composable
 private fun MoreDivider() {
     HorizontalDivider(
-        modifier = Modifier.padding(start = 68.dp, end = 16.dp),
+        modifier = Modifier.padding(start = 70.dp, end = 16.dp),
         thickness = 0.5.dp,
         color = MaterialTheme.colorScheme.outlineVariant,
     )

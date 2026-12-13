@@ -16,13 +16,21 @@ object CurrencyCatalog {
         CurrencySpec("USD", "$", "US Dollar", 2, 1.0, "Base Currency", "2026-11-23"),
         CurrencySpec("EUR", "€", "Euro", 2, 1.06, "ECB Reference (Preview)", "2026-11-23"),
         CurrencySpec("GBP", "£", "British Pound", 2, 1.26, "BOE Reference (Preview)", "2026-11-23"),
-        CurrencySpec("BDT", "৳", "Bangladeshi Taka", 2, 0.0084, "Central Rate (Preview)", "2026-11-23"),
         CurrencySpec("CAD", "CA$", "Canadian Dollar", 2, 0.72, "BOC Reference (Preview)", "2026-11-23"),
         CurrencySpec("AUD", "A$", "Australian Dollar", 2, 0.65, "RBA Reference (Preview)", "2026-11-23"),
         CurrencySpec("JPY", "¥", "Japanese Yen", 0, 0.0065, "BOJ Reference (Preview)", "2026-11-23"),
-        CurrencySpec("INR", "₹", "Indian Rupee", 2, 0.0118, "RBI Reference (Preview)", "2026-11-23"),
-        CurrencySpec("SGD", "S$", "Singapore Dollar", 2, 0.74, "MAS Reference (Preview)", "2026-11-23"),
         CurrencySpec("CHF", "CHF", "Swiss Franc", 2, 1.13, "SNB Reference (Preview)", "2026-11-23"),
+        CurrencySpec("SGD", "S$", "Singapore Dollar", 2, 0.74, "MAS Reference (Preview)", "2026-11-23"),
+        CurrencySpec("AED", "AED", "UAE Dirham", 2, 0.2723, "CBUAE Reference (Preview)", "2026-11-23"),
+        CurrencySpec("SAR", "SAR", "Saudi Riyal", 2, 0.2666, "SAMA Reference (Preview)", "2026-11-23"),
+        CurrencySpec("INR", "₹", "Indian Rupee", 2, 0.0118, "RBI Reference (Preview)", "2026-11-23"),
+        CurrencySpec("BDT", "৳", "Bangladeshi Taka", 2, 0.0084, "Central Rate (Preview)", "2026-11-23"),
+        CurrencySpec("MYR", "RM", "Malaysian Ringgit", 2, 0.225, "BNM Reference (Preview)", "2026-11-23"),
+        CurrencySpec("KRW", "₩", "South Korean Won", 0, 0.00072, "BOK Reference (Preview)", "2026-11-23"),
+        CurrencySpec("NZD", "NZ$", "New Zealand Dollar", 2, 0.59, "RBNZ Reference (Preview)", "2026-11-23"),
+        CurrencySpec("HKD", "HK$", "Hong Kong Dollar", 2, 0.1285, "HKMA Reference (Preview)", "2026-11-23"),
+        CurrencySpec("SEK", "kr", "Swedish Krona", 2, 0.092, "Riksbank Reference (Preview)", "2026-11-23"),
+        CurrencySpec("NOK", "kr", "Norwegian Krone", 2, 0.091, "Norges Bank Reference (Preview)", "2026-11-23"),
         // Intentionally includes a currency without an available rate to demonstrate honest missing-rate UI
         CurrencySpec("TRY", "₺", "Turkish Lira", 2, null, null, null),
     )
@@ -92,16 +100,28 @@ object MoneyFormatter {
     fun parseMajorToMinor(input: String, currencyCode: String): Long? {
         val cleaned = input.trim().replace(",", "")
         if (cleaned.isEmpty()) return null
+        if (!Regex("""^\d+(?:\.\d+)?$""").matches(cleaned)) return null
         val spec = CurrencyCatalog.findByCode(currencyCode)
         val dotIndex = cleaned.indexOf('.')
         if (dotIndex >= 0) {
             val decimalsPart = cleaned.substring(dotIndex + 1)
             if (decimalsPart.length > spec.minorDecimals) return null
         }
-        val parsed = cleaned.toDoubleOrNull() ?: return null
-        if (parsed < 0.0) return null
-        val multiplier = if (spec.minorDecimals == 2) 100.0 else if (spec.minorDecimals == 0) 1.0 else 10.0.pow(spec.minorDecimals)
-        return (parsed * multiplier).roundToLong()
+        val decimal = runCatching { java.math.BigDecimal(cleaned) }.getOrNull() ?: return null
+        if (decimal < java.math.BigDecimal.ZERO) return null
+        val scaled = decimal.movePointRight(spec.minorDecimals)
+        if (scaled > java.math.BigDecimal(1_000_000_000_000L)) return null
+        return runCatching { scaled.setScale(0, java.math.RoundingMode.HALF_UP).longValueExact() }.getOrNull()
+    }
+
+    fun minorToEditableString(amountMinor: Long, currencyCode: String): String {
+        val spec = CurrencyCatalog.findByCode(currencyCode)
+        val absMinor = abs(amountMinor)
+        if (spec.minorDecimals == 0) {
+            return absMinor.toString()
+        }
+        val divisor = 10.0.pow(spec.minorDecimals)
+        return String.format(Locale.US, "%.${spec.minorDecimals}f", absMinor / divisor)
     }
 
     fun convertMinor(

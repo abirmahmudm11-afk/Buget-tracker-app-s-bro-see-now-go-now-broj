@@ -10,11 +10,16 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -35,13 +40,17 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -52,18 +61,31 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.credentials.CredentialManager
+import com.example.ai.AiActionProposal
+import com.example.ai.AiActionType
+import com.example.ai.SpendlyAiViewModel
+import com.example.auth.findActivity
 import com.example.auth.signOutUser
+import com.example.billing.SpendlyBillingManager
+import com.example.data.GuestLedgerStore
 import com.example.data.SpendlyRepository
+import com.example.model.AccountType
+import com.example.model.BillingCycle
+import com.example.model.BudgetScope
+import com.example.model.SubscriptionStatus
 import com.example.model.TransactionRecord
 import com.example.model.TransactionType
 import com.example.notifications.SpendlyNotificationHelper
 import com.example.ui.components.SpendlyBottomNavigationBar
+import com.example.ui.components.SpendlyBrandMark
 import com.example.ui.components.SpendlySideNavigationRail
 import com.example.ui.components.SpendlyTopTab
 import com.example.ui.screens.AccountDetailScreen
 import com.example.ui.screens.AccountsScreen
 import com.example.ui.screens.ActivityScreen
 import com.example.ui.screens.AddTransactionScreen
+import com.example.ui.screens.AdminConsoleScreen
+import com.example.ui.screens.AiCoachScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BudgetsScreen
 import com.example.ui.screens.CategoriesScreen
@@ -72,8 +94,10 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ImportExportScreen
 import com.example.ui.screens.MoreScreen
 import com.example.ui.screens.OnboardingScreen
+import com.example.ui.screens.ProMembershipScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SettingsDetailScreen
+import com.example.ui.screens.SubscriptionsScreen
 import com.example.ui.screens.TransactionDetailSheet
 import com.example.ui.theme.SpendlyTheme
 import com.example.util.MoneyFormatter
@@ -99,31 +123,51 @@ class MainActivity : ComponentActivity() {
 fun SpendlyRoot() {
     val context = LocalContext.current
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var isGuestMode by remember { mutableStateOf(GuestLedgerStore.isGuestActive(context)) }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
+            if (auth.currentUser != null) {
+                GuestLedgerStore.setGuestActive(context, false)
+                isGuestMode = false
+            }
         }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
-    if (user == null) {
+    if (user == null && !isGuestMode) {
         SpendlyTheme {
             AuthScreen(
-                onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+                onAuthSuccess = {
+                    GuestLedgerStore.setGuestActive(context, false)
+                    isGuestMode = false
+                    currentUser = Firebase.auth.currentUser
+                },
+                onContinueAsGuest = {
+                    GuestLedgerStore.setGuestActive(context, true)
+                    isGuestMode = true
+                },
             )
         }
     } else {
-        val uid = user.uid
-        val displayName = user.displayName?.takeIf { it.isNotBlank() }
-            ?: user.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
-            ?: "Spendly User"
-        key(uid) {
-            val repository = remember(context, uid) { SpendlyRepository(context) }
+        val activeGuest = user == null && isGuestMode
+        val uid = user?.uid ?: GuestLedgerStore.GUEST_UID
+        val displayName = if (activeGuest) {
+            "Guest"
+        } else {
+            user?.displayName?.takeIf { it.isNotBlank() }
+                ?: user?.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
+                ?: "Spendly User"
+        }
+        key(uid, activeGuest) {
+            val repository = remember(context, uid, activeGuest) {
+                SpendlyRepository(context = context, isGuestMode = activeGuest)
+            }
             val spendlyViewModel: SpendlyViewModel = viewModel(
-                key = uid,
+                key = "${uid}_$activeGuest",
                 factory = object : ViewModelProvider.Factory {
                     @Suppress("UNCHECKED_CAST")
                     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -131,39 +175,99 @@ fun SpendlyRoot() {
                             repository = repository,
                             currentUserId = uid,
                             initialDisplayName = displayName,
+                            userEmail = user?.email.orEmpty(),
+                            isEmailVerified = user?.isEmailVerified == true,
+                            isGuestMode = activeGuest,
                         ) as T
                     }
                 },
             )
-            SpendlyApp(viewModel = spendlyViewModel)
+            SpendlyApp(
+                viewModel = spendlyViewModel,
+                isGuestMode = activeGuest,
+                onExitGuestMode = {
+                    GuestLedgerStore.setGuestActive(context, false)
+                    isGuestMode = false
+                },
+            )
         }
     }
 }
 
 @Composable
-fun SpendlyApp(viewModel: SpendlyViewModel) {
+fun SpendlyApp(
+    viewModel: SpendlyViewModel,
+    isGuestMode: Boolean = false,
+    onExitGuestMode: () -> Unit = {},
+) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val billingManager = remember(context, isGuestMode, uiState.userEmail) {
+        SpendlyBillingManager(
+            context = context,
+            obfuscatedUserId = if (isGuestMode) null else uiState.userEmail.takeIf { it.isNotBlank() },
+        )
+    }
+    val proState by billingManager.state.collectAsStateWithLifecycle()
+    val aiViewModel: SpendlyAiViewModel = viewModel()
+    val aiState by aiViewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(proState.isProActive, uiState.publicAppConfig.freeDailyAiLimit) {
+        aiViewModel.syncProStatus(
+            isProActive = proState.isProActive,
+            freeDailyAiLimit = uiState.publicAppConfig.freeDailyAiLimit,
+        )
+    }
+    LaunchedEffect(
+        uiState.isLoading,
+        uiState.budgetAlertsEnabled,
+        uiState.weeklyDigestEnabled,
+        uiState.dailyReminderEnabled,
+    ) {
+        if (!uiState.isLoading) {
+            SpendlyNotificationHelper.syncPreferences(
+                context = context,
+                budgetAlertsEnabled = uiState.budgetAlertsEnabled,
+                weeklyDigestEnabled = uiState.weeklyDigestEnabled,
+                dailyReminderEnabled = uiState.dailyReminderEnabled,
+            )
+        }
+    }
+    DisposableEffect(billingManager, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                billingManager.refreshNow()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            billingManager.close()
+        }
+    }
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     var inspectedTransaction by remember { mutableStateOf<TransactionRecord?>(null) }
     var pendingDeleteTransaction by remember { mutableStateOf<TransactionRecord?>(null) }
+    val latestBudgetAlertsEnabled by rememberUpdatedState(uiState.budgetAlertsEnabled)
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
                 is SpendlyEvent.BudgetAlert -> {
-                    val shown = SpendlyNotificationHelper.showBudgetAlertNotification(
-                        context = context,
-                        title = event.title,
-                        body = event.message,
-                        notificationId = event.notificationId,
-                    )
-                    if (!shown) {
-                        snackbarHostState.showSnackbar("${event.title}: ${event.message}")
+                    if (latestBudgetAlertsEnabled) {
+                        val shown = SpendlyNotificationHelper.showBudgetAlertNotification(
+                            context = context,
+                            title = event.title,
+                            body = event.message,
+                            notificationId = event.notificationId,
+                        )
+                        if (!shown) {
+                            snackbarHostState.showSnackbar("${event.title}: ${event.message}")
+                        }
                     }
                 }
                 is SpendlyEvent.SnackbarMessage -> {
@@ -184,8 +288,8 @@ fun SpendlyApp(viewModel: SpendlyViewModel) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: SpendlyTopTab.HOME.route
 
-    val topLevelRoutes = remember { SpendlyTopTab.entries.map { it.route }.toSet() }
-    val showTopLevelChrome = uiState.onboardingComplete && currentRoute in topLevelRoutes
+    val showTopLevelChrome = uiState.onboardingComplete &&
+        com.example.ui.components.isTopLevelNavigationRoute(currentRoute)
 
     fun navigateTopTab(tab: SpendlyTopTab) {
         navController.navigate(tab.route) {
@@ -229,14 +333,24 @@ fun SpendlyApp(viewModel: SpendlyViewModel) {
                     .background(MaterialTheme.colorScheme.background),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    SpendlyBrandMark(sizeDp = 44)
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(26.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        strokeWidth = 2.6.dp,
+                    )
+                }
             }
         } else if (!uiState.onboardingComplete) {
             OnboardingScreen(
                 initialCurrencyCode = uiState.defaultCurrencyCode,
                 initialLanguage = uiState.selectedLanguage,
-                onGetStarted = { currencyCode, language, loadSample ->
-                    viewModel.completeOnboarding(currencyCode, language, loadSample)
+                onGetStarted = { currencyCode, language ->
+                    viewModel.completeOnboarding(currencyCode, language)
                 },
             )
         } else {
@@ -276,7 +390,9 @@ fun SpendlyApp(viewModel: SpendlyViewModel) {
                                 navController = navController,
                                 startDestination = SpendlyTopTab.HOME.route,
                                 enterTransition = {
-                                    val toTopTab = targetState.destination.route in topLevelRoutes
+                                    val toTopTab = com.example.ui.components.isTopLevelNavigationRoute(
+                                        targetState.destination.route.orEmpty()
+                                    )
                                     if (toTopTab) {
                                         fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing))
                                     } else {
@@ -287,7 +403,9 @@ fun SpendlyApp(viewModel: SpendlyViewModel) {
                                     }
                                 },
                                 exitTransition = {
-                                    val toTopTab = targetState.destination.route in topLevelRoutes
+                                    val toTopTab = com.example.ui.components.isTopLevelNavigationRoute(
+                                        targetState.destination.route.orEmpty()
+                                    )
                                     if (toTopTab) {
                                         fadeOut(animationSpec = tween(180))
                                     } else {
@@ -351,6 +469,26 @@ fun SpendlyApp(viewModel: SpendlyViewModel) {
                                             )
                                             navigateTopTab(SpendlyTopTab.ACTIVITY)
                                         },
+                                        onOpenSubscriptions = { navController.navigate("subscriptions?preset=") },
+                                        onOpenSubscriptionPreset = { presetId ->
+                                            navController.navigate("subscriptions?preset=$presetId")
+                                        },
+                                        isProActive = proState.isProActive,
+                                        onOpenProMembership = { navController.navigate("pro_membership") },
+                                        onOpenAiCoach = { navController.navigate("ai_coach") },
+                                        activeAiPersonaLabel = aiState.selectedPersona.displayName,
+                                        activeAiMoodLabel = aiState.selectedMood.label,
+                                        activeAiPersona = aiState.selectedPersona,
+                                        onClearPreviewData = viewModel::clearAllUserLedger,
+                                        onSaveAccount = { existingId, name, type, inst, net, last4, curr, openMinor, limitMinor, desc ->
+                                            val savedId = viewModel.saveAccount(
+                                                existingId, name, type, inst, net, last4, curr, openMinor, limitMinor, desc
+                                            )
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("Card \"$name\" added to Wallet")
+                                            }
+                                            savedId
+                                        },
                                     )
                                 }
 
@@ -397,17 +535,20 @@ fun SpendlyApp(viewModel: SpendlyViewModel) {
                                         onNavigateImportExport = { navController.navigate("import_export") },
                                         onNavigateCurrency = { navController.navigate("currency_settings") },
                                         onNavigateSettingsDetail = { sec -> navController.navigate("settings_detail/$sec") },
-                                        onTogglePreviewData = { enabled ->
-                                            viewModel.togglePreviewSampleData(enabled)
-                                            scope.launch {
-                                                snackbarHostState.showSnackbar(
-                                                    if (enabled) "Starter client portfolio loaded"
-                                                    else "Ledger records cleared"
-                                                )
-                                            }
-                                        },
+                                        onNavigateSubscriptions = { navController.navigate("subscriptions?preset=") },
+                                        onNavigateProMembership = { navController.navigate("pro_membership") },
+                                        onNavigateAiCoach = { navController.navigate("ai_coach") },
+                                        onNavigateAdmin = { navController.navigate("admin_console") },
+                                        isGuestMode = isGuestMode,
+                                        isProActive = proState.isProActive,
+                                        onClearPreviewData = viewModel::clearAllUserLedger,
+                                        onRestoreGuestPreview = viewModel::restoreGuestPreviewWorkspace,
                                         onSignOut = {
-                                            signOutUser(credentialManager = credentialManager, scope = scope)
+                                            if (isGuestMode) {
+                                                onExitGuestMode()
+                                            } else {
+                                                signOutUser(credentialManager = credentialManager, scope = scope)
+                                            }
                                         },
                                     )
                                 }
@@ -464,6 +605,9 @@ fun SpendlyApp(viewModel: SpendlyViewModel) {
                                                 snackbarHostState.showSnackbar("Account \"$name\" saved")
                                             }
                                             savedId
+                                        },
+                                        onLogExpenseForAccount = { accId ->
+                                            openAddTransaction(TransactionType.EXPENSE, accountId = accId)
                                         },
                                     )
                                 }
@@ -544,7 +688,215 @@ fun SpendlyApp(viewModel: SpendlyViewModel) {
                                         onNavigateBack = { navController.popBackStack() },
                                         isDuplicateCandidate = viewModel::isDuplicateCandidate,
                                         onCommitCsvImport = viewModel::commitCsvImport,
-                                        onRestoreBackupSample = { viewModel.restorePreviewSnapshot() },
+                                    )
+                                }
+
+                                composable(
+                                    route = "subscriptions?preset={preset}",
+                                    arguments = listOf(
+                                        navArgument("preset") {
+                                            type = NavType.StringType
+                                            defaultValue = ""
+                                        },
+                                    ),
+                                ) { entry ->
+                                    val presetArg = entry.arguments?.getString("preset")?.takeIf { it.isNotBlank() }
+                                    SubscriptionsScreen(
+                                        uiState = uiState,
+                                        onNavigateBack = { navController.popBackStack() },
+                                        onSaveSubscription = viewModel::saveSubscription,
+                                        onToggleStatus = viewModel::toggleSubscriptionStatus,
+                                        onRecordPayment = viewModel::recordSubscriptionPayment,
+                                        onDeleteSubscription = viewModel::deleteSubscription,
+                                        initialPresetId = presetArg,
+                                        proState = proState,
+                                        onOpenProMembership = { navController.navigate("pro_membership") },
+                                    )
+                                }
+
+                                composable("admin_console") {
+                                    AdminConsoleScreen(
+                                        uiState = uiState,
+                                        onNavigateBack = { navController.popBackStack() },
+                                        onSavePublicAppConfig = viewModel::savePublicAppConfig,
+                                        onSaveAdminConfig = viewModel::saveAdminConfig,
+                                        onClearPersonalLedger = viewModel::clearAllUserLedger,
+                                        proState = proState,
+                                        onRefreshPlayBilling = { billingManager.refreshNow() },
+                                    )
+                                }
+
+                                composable("pro_membership") {
+                                    ProMembershipScreen(
+                                        proState = proState,
+                                        onNavigateBack = { navController.popBackStack() },
+                                        onSubscribe = { plan ->
+                                            val err = billingManager.launchSubscriptionPurchase(
+                                                activity = context.findActivity(),
+                                                plan = plan,
+                                            )
+                                            if (err != null) {
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(err)
+                                                }
+                                            }
+                                        },
+                                        onRefreshPurchases = { billingManager.refreshNow() },
+                                        onManageInPlayStore = {
+                                            SpendlyBillingManager.openPlaySubscriptionManagement(
+                                                context = context,
+                                                activeProductId = proState.activeProductId,
+                                            )
+                                        },
+                                    )
+                                }
+
+                                composable("ai_coach") {
+                                    AiCoachScreen(
+                                        ledgerState = uiState,
+                                        aiState = aiState,
+                                        isProActive = proState.isProActive,
+                                        onNavigateBack = { navController.popBackStack() },
+                                        onSelectPersona = aiViewModel::selectPersona,
+                                        onSelectMood = aiViewModel::selectMood,
+                                        onSelectLanguage = aiViewModel::selectLanguage,
+                                        onSendPrompt = { prompt ->
+                                            aiViewModel.sendMessage(
+                                                rawPrompt = prompt,
+                                                ledgerState = uiState,
+                                                isProActive = proState.isProActive,
+                                            )
+                                        },
+                                        onRetryLastPrompt = {
+                                            aiViewModel.retryLastPrompt(
+                                                ledgerState = uiState,
+                                                isProActive = proState.isProActive,
+                                            )
+                                        },
+                                        onClearHistory = aiViewModel::clearHistory,
+                                        onRunLedgerAudit = {
+                                            aiViewModel.runFullLedgerAudit(
+                                                ledgerState = uiState,
+                                                isProActive = proState.isProActive,
+                                            )
+                                        },
+                                        onAskTutorial = { topic ->
+                                            aiViewModel.askTutorial(
+                                                topic = topic,
+                                                ledgerState = uiState,
+                                                isProActive = proState.isProActive,
+                                            )
+                                        },
+                                        onOpenDestination = { route ->
+                                            when (route) {
+                                                "home" -> navigateTopTab(SpendlyTopTab.HOME)
+                                                "activity" -> navigateTopTab(SpendlyTopTab.ACTIVITY)
+                                                "budgets" -> navigateTopTab(SpendlyTopTab.BUDGETS)
+                                                "subscriptions" -> navController.navigate("subscriptions?preset=")
+                                                "accounts", "pro_membership", "reports", "import_export", "currency_settings" ->
+                                                    navController.navigate(route)
+                                            }
+                                        },
+                                        onExecuteAction = { msgId, proposal ->
+                                            val resolvedCurrency = proposal.currencyCode.ifBlank { uiState.defaultCurrencyCode }
+                                            when (proposal.actionType) {
+                                                AiActionType.LOG_EXPENSE -> {
+                                                    val catId = uiState.categoryById(proposal.categoryId)?.id ?: "cat_other_expense"
+                                                    viewModel.quickLogExpense(
+                                                        amountMinor = proposal.amountMinor.coerceAtLeast(1L),
+                                                        categoryId = catId,
+                                                        dateMillis = System.currentTimeMillis(),
+                                                        accountId = uiState.activeAccounts.firstOrNull()?.id,
+                                                        note = proposal.title.ifBlank { "AI logged expense" },
+                                                    )
+                                                    aiViewModel.markActionExecuted(msgId)
+                                                }
+                                                AiActionType.LOG_INCOME -> {
+                                                    val accId = uiState.activeAccounts.firstOrNull()?.id
+                                                        ?: viewModel.saveAccount(
+                                                            existingId = null,
+                                                            name = "Cash Wallet",
+                                                            type = AccountType.CASH_WALLET,
+                                                            institutionName = "Personal",
+                                                            cardNetwork = "",
+                                                            lastFour = "",
+                                                            currencyCode = resolvedCurrency,
+                                                            openingBalanceMinor = 0L,
+                                                            creditLimitMinor = null,
+                                                            description = "Wallet created by AI Partner",
+                                                        )
+                                                    val catId = uiState.categoryById(proposal.categoryId)?.id ?: "cat_salary"
+                                                    viewModel.saveTransaction(
+                                                        existingId = null,
+                                                        type = TransactionType.INCOME,
+                                                        amountMinor = proposal.amountMinor.coerceAtLeast(1L),
+                                                        currencyCode = resolvedCurrency,
+                                                        accountId = accId,
+                                                        destinationAccountId = null,
+                                                        categoryId = catId,
+                                                        description = proposal.title.ifBlank { "AI logged income" },
+                                                        merchant = "",
+                                                        dateMillis = System.currentTimeMillis(),
+                                                        notes = "Logged via AI Partner",
+                                                    )
+                                                    aiViewModel.markActionExecuted(msgId)
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar("Income logged (${MoneyFormatter.formatMinor(proposal.amountMinor, resolvedCurrency)})")
+                                                    }
+                                                }
+                                                AiActionType.CREATE_BUDGET -> {
+                                                    val validCat = uiState.categoryById(proposal.categoryId)?.takeIf {
+                                                        it.type == TransactionType.EXPENSE
+                                                    }
+                                                    val scopeVal = if (validCat != null) BudgetScope.CATEGORY else BudgetScope.OVERALL
+                                                    viewModel.saveBudget(
+                                                        existingId = null,
+                                                        name = proposal.title.ifBlank { validCat?.name ?: "Monthly Limit" },
+                                                        scope = scopeVal,
+                                                        categoryId = validCat?.id,
+                                                        limitMinor = proposal.amountMinor.coerceAtLeast(100L),
+                                                        currencyCode = resolvedCurrency,
+                                                        period = uiState.selectedPeriod,
+                                                    )
+                                                    aiViewModel.markActionExecuted(msgId)
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar("Budget created (${MoneyFormatter.formatMinor(proposal.amountMinor, resolvedCurrency)})")
+                                                    }
+                                                }
+                                                AiActionType.CREATE_SUBSCRIPTION -> {
+                                                    val accId = uiState.activeAccounts.firstOrNull()?.id ?: ""
+                                                    viewModel.saveSubscription(
+                                                        existingId = null,
+                                                        name = proposal.title.ifBlank { "Subscription" },
+                                                        merchant = proposal.title.ifBlank { "Merchant" },
+                                                        amountMinor = proposal.amountMinor.coerceAtLeast(1L),
+                                                        currencyCode = resolvedCurrency,
+                                                        billingCycle = BillingCycle.MONTHLY,
+                                                        nextBillingDateMillis = System.currentTimeMillis() + 30L * 86_400_000L,
+                                                        accountId = accId,
+                                                        categoryId = proposal.categoryId,
+                                                        status = SubscriptionStatus.ACTIVE,
+                                                        remindDaysBefore = 2,
+                                                        notes = "Added via AI Partner",
+                                                        brandColorHex = "#0B4F8A",
+                                                    )
+                                                    aiViewModel.markActionExecuted(msgId)
+                                                }
+                                                AiActionType.OPEN_SCREEN -> {
+                                                    aiViewModel.markActionExecuted(msgId)
+                                                    when (proposal.targetRoute) {
+                                                        "home" -> navigateTopTab(SpendlyTopTab.HOME)
+                                                        "activity" -> navigateTopTab(SpendlyTopTab.ACTIVITY)
+                                                        "budgets" -> navigateTopTab(SpendlyTopTab.BUDGETS)
+                                                        "subscriptions" -> navController.navigate("subscriptions?preset=")
+                                                        "accounts", "pro_membership", "reports", "import_export", "currency_settings" ->
+                                                            navController.navigate(proposal.targetRoute)
+                                                    }
+                                                }
+                                                AiActionType.NONE -> Unit
+                                            }
+                                        },
+                                        onOpenProMembership = { navController.navigate("pro_membership") },
                                     )
                                 }
 
@@ -583,8 +935,13 @@ fun SpendlyApp(viewModel: SpendlyViewModel) {
                                         onUpdateDailyReminder = { enabled ->
                                             viewModel.updateProfileAndPreferences(dailyReminderEnabled = enabled)
                                         },
+                                        isGuestMode = isGuestMode,
                                         onSignOut = {
-                                            signOutUser(credentialManager = credentialManager, scope = scope)
+                                            if (isGuestMode) {
+                                                onExitGuestMode()
+                                            } else {
+                                                signOutUser(credentialManager = credentialManager, scope = scope)
+                                            }
                                         },
                                     )
                                 }

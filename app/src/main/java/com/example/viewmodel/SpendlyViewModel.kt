@@ -8,6 +8,9 @@ import com.example.data.SpendlyRepository
 import com.example.model.AccountRecord
 import com.example.model.AccountSummary
 import com.example.model.AccountType
+import com.example.model.AdminConfigRecord
+import com.example.model.AdminPolicy
+import com.example.model.BillingCycle
 import com.example.model.BudgetRecord
 import com.example.model.BudgetScope
 import com.example.model.BudgetSummary
@@ -15,8 +18,11 @@ import com.example.model.CategoryRecord
 import com.example.model.CsvImportRow
 import com.example.model.HomeTransactionFilter
 import com.example.model.MonthPeriod
+import com.example.model.PublicAppConfig
 import com.example.model.ReportPeriod
 import com.example.model.SortOption
+import com.example.model.SubscriptionRecord
+import com.example.model.SubscriptionStatus
 import com.example.model.TransactionRecord
 import com.example.model.TransactionType
 import com.example.model.UserProfileRecord
@@ -27,6 +33,7 @@ import com.example.util.MoneyFormatter
 import com.google.firebase.firestore.FirebaseFirestoreException
 import java.util.Calendar
 import java.util.UUID
+import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -78,7 +85,10 @@ data class SpendlyUiState(
     val defaultCurrencyCode: String = "USD",
     val selectedLanguage: String = "English",
     val themeMode: ThemeMode = ThemeMode.LIGHT,
-    val profileName: String = "Alex Morgan",
+    val profileName: String = "Spendly User",
+    val userEmail: String = "",
+    val isGuestMode: Boolean = false,
+    val isAdmin: Boolean = false,
     val budgetAlertsEnabled: Boolean = true,
     val weeklyDigestEnabled: Boolean = true,
     val dailyReminderEnabled: Boolean = false,
@@ -90,6 +100,9 @@ data class SpendlyUiState(
     val categories: List<CategoryRecord> = defaultCategories(),
     val transactions: List<TransactionRecord> = emptyList(),
     val budgets: List<BudgetRecord> = emptyList(),
+    val subscriptions: List<SubscriptionRecord> = emptyList(),
+    val publicAppConfig: PublicAppConfig = PublicAppConfig(),
+    val adminConfig: AdminConfigRecord? = null,
     val lastDeletedTransaction: TransactionRecord? = null,
     val activityFilterPeriod: MonthPeriod? = null,
     val activityFilterCategoryId: String? = null,
@@ -115,6 +128,9 @@ data class SpendlyUiState(
     val overallBudgetSummary: BudgetSummary? = null,
     val categoryBudgetSummaries: List<BudgetSummary> = emptyList(),
     val remainingOverallBudgetBaseMinor: Long? = null,
+    val monthlySubscriptionBurnBaseMinor: Long = 0L,
+    val yearlySubscriptionBurnBaseMinor: Long = 0L,
+    val upcomingSubscriptions: List<SubscriptionRecord> = emptyList(),
 ) {
     fun accountById(id: String): AccountRecord? = accountsMap[id] ?: accounts.firstOrNull { it.id == id }
     fun categoryById(id: String?): CategoryRecord? = if (id == null) null else (categoriesMap[id] ?: categories.firstOrNull { it.id == id })
@@ -131,6 +147,9 @@ class SpendlyViewModel(
     private val repository: SpendlyRepository,
     private val currentUserId: String,
     initialDisplayName: String = "Spendly User",
+    private val userEmail: String = "",
+    private val isEmailVerified: Boolean = false,
+    private val isGuestMode: Boolean = false,
 ) : ViewModel() {
 
     private val localFilters = MutableStateFlow(LocalViewFilters())
@@ -156,15 +175,41 @@ class SpendlyViewModel(
     private val transactionsFlow = repository.observeTransactions(currentUserId).asStreamState("transactions")
     private val budgetsFlow = repository.observeBudgets(currentUserId).asStreamState("budgets")
     private val categoriesFlow = repository.observeCategories(currentUserId).asStreamState("categories")
+    private val subscriptionsFlow = repository.observeSubscriptions(currentUserId).asStreamState("subscriptions")
+    private val publicConfigFlow = repository.observePublicAppConfig().asStreamState("publicConfig")
+    private val adminConfigFlow = repository.observeAdminConfig(
+        canAccessAdmin = !isGuestMode && isEmailVerified && userEmail.isNotBlank()
+    ).asStreamState("adminConfig")
 
-    private val remoteStateFlow = combine(
+    private val coreLedgerFlow = combine(
         profileFlow,
         accountsFlow,
         transactionsFlow,
         budgetsFlow,
         categoriesFlow,
     ) { profileState, accState, txState, budState, catState ->
-        RemoteBundle(profileState, accState, txState, budState, catState)
+        CoreLedgerBundle(profileState, accState, txState, budState, catState)
+    }
+
+    private val extrasFlow = combine(
+        subscriptionsFlow,
+        publicConfigFlow,
+        adminConfigFlow,
+    ) { subState, pubState, adminState ->
+        ExtrasBundle(subState, pubState, adminState)
+    }
+
+    private val remoteStateFlow = combine(coreLedgerFlow, extrasFlow) { core, extras ->
+        RemoteBundle(
+            profile = core.profile,
+            accounts = core.accounts,
+            transactions = core.transactions,
+            budgets = core.budgets,
+            categories = core.categories,
+            subscriptions = extras.subscriptions,
+            publicConfig = extras.publicConfig,
+            adminConfig = extras.adminConfig,
+        )
     }
 
     val uiState: StateFlow<SpendlyUiState> = combine(
@@ -175,7 +220,8 @@ class SpendlyViewModel(
             remote.accounts is StreamState.Loading ||
             remote.transactions is StreamState.Loading ||
             remote.budgets is StreamState.Loading ||
-            remote.categories is StreamState.Loading
+            remote.categories is StreamState.Loading ||
+            remote.subscriptions is StreamState.Loading
 
         val streamError = listOfNotNull(
             (remote.profile as? StreamState.Failed)?.message,
@@ -183,6 +229,7 @@ class SpendlyViewModel(
             (remote.transactions as? StreamState.Failed)?.message,
             (remote.budgets as? StreamState.Failed)?.message,
             (remote.categories as? StreamState.Failed)?.message,
+            (remote.subscriptions as? StreamState.Failed)?.message,
         ).firstOrNull()
 
         val profile = (remote.profile as? StreamState.Ready)?.data
@@ -190,6 +237,9 @@ class SpendlyViewModel(
         val transactions = (remote.transactions as? StreamState.Ready)?.data.orEmpty()
         val budgets = (remote.budgets as? StreamState.Ready)?.data.orEmpty()
         val remoteCategories = (remote.categories as? StreamState.Ready)?.data.orEmpty()
+        val subscriptions = (remote.subscriptions as? StreamState.Ready)?.data.orEmpty()
+        val publicConfig = (remote.publicConfig as? StreamState.Ready)?.data ?: PublicAppConfig()
+        val adminConfig = (remote.adminConfig as? StreamState.Ready)?.data
 
         computeSpendlyUiState(
             profile = profile,
@@ -197,6 +247,12 @@ class SpendlyViewModel(
             transactions = transactions,
             budgets = budgets,
             remoteCategories = remoteCategories,
+            subscriptions = subscriptions,
+            publicAppConfig = publicConfig,
+            adminConfig = adminConfig,
+            userEmail = userEmail,
+            isEmailVerified = isEmailVerified,
+            isGuestMode = isGuestMode,
             selectedPeriod = local.selectedPeriod,
             homeFilter = local.homeFilter,
             lastDeletedTransaction = local.lastDeletedTransaction,
@@ -217,7 +273,12 @@ class SpendlyViewModel(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = SpendlyUiState(isLoading = true, profileName = initialDisplayName),
+            initialValue = SpendlyUiState(
+                isLoading = true,
+                profileName = initialDisplayName,
+                userEmail = userEmail,
+                isGuestMode = isGuestMode,
+            ),
         )
 
     init {
@@ -240,7 +301,6 @@ class SpendlyViewModel(
     fun completeOnboarding(
         currencyCode: String,
         language: String,
-        loadPreviewSample: Boolean,
     ) {
         viewModelScope.launch {
             localFilters.update { it.copy(isSyncing = true, syncError = null) }
@@ -251,7 +311,7 @@ class SpendlyViewModel(
                     defaultCurrencyCode = currencyCode,
                     selectedLanguage = language,
                     onboardingComplete = true,
-                    isPreviewDataActive = loadPreviewSample,
+                    isPreviewDataActive = false,
                 )
             )
             if (ensureRes.isFailure) {
@@ -263,26 +323,16 @@ class SpendlyViewModel(
                     "defaultCurrencyCode" to currencyCode,
                     "selectedLanguage" to language,
                     "onboardingComplete" to true,
-                    "previewDataActive" to loadPreviewSample,
+                    "previewDataActive" to false,
                 )
             )
-            val seedRes = if (loadPreviewSample) {
-                repository.seedLedgerData(
-                    accounts = sampleAccounts(),
-                    transactions = sampleTransactions(),
-                    budgets = sampleBudgets(),
-                    categories = defaultCategories(),
-                    previewDataActive = true,
-                )
-            } else {
-                repository.seedLedgerData(
-                    accounts = emptyList(),
-                    transactions = emptyList(),
-                    budgets = emptyList(),
-                    categories = defaultCategories(),
-                    previewDataActive = false,
-                )
-            }
+            val seedRes = repository.seedLedgerData(
+                accounts = emptyList(),
+                transactions = emptyList(),
+                budgets = emptyList(),
+                categories = defaultCategories(),
+                previewDataActive = false,
+            )
             localFilters.update {
                 it.copy(
                     isSyncing = false,
@@ -292,61 +342,41 @@ class SpendlyViewModel(
         }
     }
 
-    fun togglePreviewSampleData(enableSample: Boolean) {
+    fun clearAllUserLedger() {
         viewModelScope.launch {
             localFilters.update { it.copy(isSyncing = true, syncError = null, lastDeletedTransaction = null) }
-            val result = if (enableSample) {
-                repository.seedLedgerData(
-                    accounts = sampleAccounts(),
-                    transactions = sampleTransactions(),
-                    budgets = sampleBudgets(),
-                    categories = defaultCategories(),
-                    previewDataActive = true,
-                )
-            } else {
-                val snap = uiState.value
-                repository.clearAllLedgerRecords(
-                    accountIds = snap.accounts.map { it.id },
-                    transactionIds = snap.transactions.map { it.id },
-                    budgetIds = snap.budgets.map { it.id },
-                )
-            }
+            val snap = uiState.value
+            val result = repository.clearAllLedgerRecords(
+                accountIds = snap.accounts.map { it.id },
+                transactionIds = snap.transactions.map { it.id },
+                budgetIds = snap.budgets.map { it.id },
+                subscriptionIds = snap.subscriptions.map { it.id },
+            )
             localFilters.update {
                 it.copy(
                     isSyncing = false,
                     syncError = result.exceptionOrNull()?.localizedMessage,
                 )
             }
+            if (result.isSuccess) {
+                _events.tryEmit(SpendlyEvent.SnackbarMessage("All ledger records cleared"))
+            }
         }
     }
 
-    fun restorePreviewSnapshot() {
+    fun restoreGuestPreviewWorkspace() {
+        if (!isGuestMode) return
         viewModelScope.launch {
-            localFilters.update { it.copy(isSyncing = true, syncError = null, lastDeletedTransaction = null) }
-            val snap = uiState.value
-            val clearRes = repository.clearAllLedgerRecords(
-                accountIds = snap.accounts.map { it.id },
-                transactionIds = snap.transactions.map { it.id },
-                budgetIds = snap.budgets.map { it.id },
-            )
-            if (clearRes.isFailure) {
-                localFilters.update {
-                    it.copy(isSyncing = false, syncError = clearRes.exceptionOrNull()?.localizedMessage)
-                }
-                return@launch
-            }
-            val seedRes = repository.seedLedgerData(
-                accounts = sampleAccounts(),
-                transactions = sampleTransactions(),
-                budgets = sampleBudgets(),
-                categories = defaultCategories(),
-                previewDataActive = true,
-            )
+            localFilters.update { it.copy(isSyncing = true, syncError = null) }
+            val result = repository.restoreGuestPreviewWorkspace()
             localFilters.update {
                 it.copy(
                     isSyncing = false,
-                    syncError = seedRes.exceptionOrNull()?.localizedMessage,
+                    syncError = result.exceptionOrNull()?.localizedMessage,
                 )
+            }
+            if (result.isSuccess) {
+                _events.tryEmit(SpendlyEvent.SnackbarMessage("Sample workspace loaded for preview"))
             }
         }
     }
@@ -729,6 +759,153 @@ class SpendlyViewModel(
         }
     }
 
+    // Subscriptions
+    fun saveSubscription(
+        existingId: String?,
+        name: String,
+        merchant: String,
+        amountMinor: Long,
+        currencyCode: String,
+        billingCycle: BillingCycle,
+        nextBillingDateMillis: Long,
+        accountId: String,
+        categoryId: String?,
+        status: SubscriptionStatus,
+        remindDaysBefore: Int,
+        notes: String,
+        brandColorHex: String,
+    ) {
+        val record = SubscriptionRecord(
+            id = existingId ?: "sub_${UUID.randomUUID().toString().take(8)}",
+            name = name.trim().take(80),
+            merchant = merchant.trim().take(80),
+            amountMinor = amountMinor.coerceAtLeast(1L),
+            currencyCode = currencyCode,
+            billingCycle = billingCycle,
+            nextBillingDateMillis = nextBillingDateMillis.coerceAtLeast(1L),
+            accountId = accountId,
+            categoryId = categoryId?.takeIf { it.isNotBlank() } ?: "cat_utilities",
+            status = status,
+            remindDaysBefore = remindDaysBefore.coerceIn(0, 30),
+            notes = notes.trim().take(300),
+            brandColorHex = brandColorHex.ifBlank { "#0B4F8A" },
+        )
+        viewModelScope.launch {
+            repository.saveSubscription(record, isUpdate = existingId != null)
+                .onSuccess {
+                    _events.tryEmit(
+                        SpendlyEvent.SnackbarMessage(
+                            if (existingId != null) "Subscription updated" else "${record.name} added"
+                        )
+                    )
+                }
+                .onFailure { err ->
+                    localFilters.update { it.copy(syncError = err.localizedMessage ?: "Failed to save subscription") }
+                }
+        }
+    }
+
+    fun toggleSubscriptionStatus(subscriptionId: String) {
+        val existing = uiState.value.subscriptions.firstOrNull { it.id == subscriptionId } ?: return
+        val nextStatus = if (existing.status == SubscriptionStatus.ACTIVE) {
+            SubscriptionStatus.PAUSED
+        } else {
+            SubscriptionStatus.ACTIVE
+        }
+        viewModelScope.launch {
+            repository.saveSubscription(existing.copy(status = nextStatus), isUpdate = true)
+                .onSuccess {
+                    _events.tryEmit(
+                        SpendlyEvent.SnackbarMessage(
+                            "${existing.name} ${if (nextStatus == SubscriptionStatus.ACTIVE) "resumed" else "paused"}"
+                        )
+                    )
+                }
+                .onFailure { err -> localFilters.update { it.copy(syncError = err.localizedMessage) } }
+        }
+    }
+
+    fun deleteSubscription(subscriptionId: String) {
+        viewModelScope.launch {
+            repository.deleteSubscription(subscriptionId)
+                .onSuccess {
+                    _events.tryEmit(SpendlyEvent.SnackbarMessage("Subscription removed"))
+                }
+                .onFailure { err -> localFilters.update { it.copy(syncError = err.localizedMessage) } }
+        }
+    }
+
+    fun recordSubscriptionPayment(subscriptionId: String) {
+        val current = uiState.value
+        val sub = current.subscriptions.firstOrNull { it.id == subscriptionId } ?: return
+        viewModelScope.launch {
+            val linkedAccount = sub.accountId.takeIf { it.isNotBlank() }?.let { current.accountById(it) }
+                ?: current.activeAccounts.firstOrNull()
+            val resolvedAccountId = if (linkedAccount != null) {
+                linkedAccount.id
+            } else {
+                val freshId = if (current.accountById("acc_cash_default") == null) {
+                    "acc_cash_default"
+                } else {
+                    "acc_cash_${UUID.randomUUID().toString().take(8)}"
+                }
+                val defaultWallet = AccountRecord(
+                    id = freshId,
+                    name = "Cash Wallet",
+                    type = AccountType.CASH_WALLET,
+                    institutionName = "Personal",
+                    currencyCode = current.defaultCurrencyCode,
+                    openingBalanceMinor = 0L,
+                    description = "Auto-created wallet for recurring payments",
+                )
+                val accRes = repository.saveAccount(defaultWallet, isUpdate = false)
+                if (accRes.isFailure) {
+                    localFilters.update { it.copy(syncError = "Could not create payment account") }
+                    return@launch
+                }
+                defaultWallet.id
+            }
+
+            val tx = TransactionRecord(
+                id = "tx_${UUID.randomUUID().toString().take(8)}",
+                type = TransactionType.EXPENSE,
+                amountMinor = sub.amountMinor,
+                currencyCode = sub.currencyCode,
+                accountId = resolvedAccountId,
+                categoryId = sub.categoryId ?: "cat_utilities",
+                description = "${sub.name} (${sub.billingCycle.label})",
+                merchant = sub.merchant.ifBlank { sub.name },
+                dateMillis = System.currentTimeMillis(),
+                notes = "Recurring subscription renewal",
+            )
+            val txResult = repository.saveTransaction(tx, isUpdate = false)
+            if (txResult.isFailure) {
+                localFilters.update { it.copy(syncError = txResult.exceptionOrNull()?.localizedMessage) }
+                return@launch
+            }
+
+            val nextDueMillis = advanceBillingDate(sub.nextBillingDateMillis, sub.billingCycle)
+            val updatedSub = sub.copy(
+                accountId = resolvedAccountId,
+                nextBillingDateMillis = nextDueMillis,
+            )
+            repository.saveSubscription(updatedSub, isUpdate = true)
+                .onSuccess {
+                    _events.tryEmit(
+                        SpendlyEvent.SnackbarMessage(
+                            "Logged ${sub.name} (${MoneyFormatter.formatMinor(sub.amountMinor, sub.currencyCode)})"
+                        )
+                    )
+                    if (current.budgetAlertsEnabled) {
+                        checkAndEmitBudgetAlert(current, tx)
+                    }
+                }
+                .onFailure { err ->
+                    localFilters.update { it.copy(syncError = err.localizedMessage) }
+                }
+        }
+    }
+
     // Categories
     fun addCategory(name: String, type: TransactionType, iconKey: String) {
         val record = CategoryRecord(
@@ -742,6 +919,47 @@ class SpendlyViewModel(
         viewModelScope.launch {
             repository.saveCategory(record)
                 .onFailure { err -> localFilters.update { it.copy(syncError = err.localizedMessage) } }
+        }
+    }
+
+    // Admin Controls (server-enforced by Firestore rules)
+    fun savePublicAppConfig(config: PublicAppConfig) {
+        if (!uiState.value.isAdmin) {
+            localFilters.update { it.copy(syncError = "Admin access required.") }
+            return
+        }
+        viewModelScope.launch {
+            localFilters.update { it.copy(isSyncing = true) }
+            val result = repository.savePublicAppConfig(config)
+            localFilters.update {
+                it.copy(
+                    isSyncing = false,
+                    syncError = result.exceptionOrNull()?.localizedMessage,
+                )
+            }
+            if (result.isSuccess) {
+                _events.tryEmit(SpendlyEvent.SnackbarMessage("Broadcast & guest settings published"))
+            }
+        }
+    }
+
+    fun saveAdminConfig(config: AdminConfigRecord) {
+        if (!uiState.value.isAdmin) {
+            localFilters.update { it.copy(syncError = "Admin access required.") }
+            return
+        }
+        viewModelScope.launch {
+            localFilters.update { it.copy(isSyncing = true) }
+            val result = repository.saveAdminConfig(config)
+            localFilters.update {
+                it.copy(
+                    isSyncing = false,
+                    syncError = result.exceptionOrNull()?.localizedMessage,
+                )
+            }
+            if (result.isSuccess) {
+                _events.tryEmit(SpendlyEvent.SnackbarMessage("Admin allowlist updated"))
+            }
         }
     }
 
@@ -787,7 +1005,7 @@ class SpendlyViewModel(
         }
     }
 
-    private data class RemoteBundle(
+    private data class CoreLedgerBundle(
         val profile: StreamState<UserProfileRecord?>,
         val accounts: StreamState<List<AccountRecord>>,
         val transactions: StreamState<List<TransactionRecord>>,
@@ -795,9 +1013,46 @@ class SpendlyViewModel(
         val categories: StreamState<List<CategoryRecord>>,
     )
 
+    private data class ExtrasBundle(
+        val subscriptions: StreamState<List<SubscriptionRecord>>,
+        val publicConfig: StreamState<PublicAppConfig>,
+        val adminConfig: StreamState<AdminConfigRecord?>,
+    )
+
+    private data class RemoteBundle(
+        val profile: StreamState<UserProfileRecord?>,
+        val accounts: StreamState<List<AccountRecord>>,
+        val transactions: StreamState<List<TransactionRecord>>,
+        val budgets: StreamState<List<BudgetRecord>>,
+        val categories: StreamState<List<CategoryRecord>>,
+        val subscriptions: StreamState<List<SubscriptionRecord>>,
+        val publicConfig: StreamState<PublicAppConfig>,
+        val adminConfig: StreamState<AdminConfigRecord?>,
+    )
+
     private companion object {
         const val TAG = "SpendlyVM"
     }
+}
+
+fun advanceBillingDate(currentDueMillis: Long, cycle: BillingCycle, nowMillis: Long = System.currentTimeMillis()): Long {
+    val base = maxOf(currentDueMillis, 1L)
+    val baseCal = Calendar.getInstance().apply { timeInMillis = base }
+    var steps = 1
+    var candidateMillis: Long
+    do {
+        val candidate = (baseCal.clone() as Calendar).apply {
+            when (cycle) {
+                BillingCycle.WEEKLY -> add(Calendar.DAY_OF_YEAR, 7 * steps)
+                BillingCycle.MONTHLY -> add(Calendar.MONTH, steps)
+                BillingCycle.QUARTERLY -> add(Calendar.MONTH, 3 * steps)
+                BillingCycle.YEARLY -> add(Calendar.YEAR, steps)
+            }
+        }
+        candidateMillis = candidate.timeInMillis
+        steps++
+    } while (candidateMillis <= nowMillis && steps <= 240)
+    return candidateMillis
 }
 
 fun defaultCategories(): List<CategoryRecord> = listOf(
@@ -814,387 +1069,18 @@ fun defaultCategories(): List<CategoryRecord> = listOf(
     CategoryRecord("cat_interest", "Interest & Dividends", TransactionType.INCOME, "interest"),
 )
 
-private fun dateAt(year: Int, month: Int, day: Int, hour: Int = 12): Long {
-    val now = Calendar.getInstance()
-    val curYear = now.get(Calendar.YEAR)
-    val curMonth = now.get(Calendar.MONTH) + 1
-    val curDay = now.get(Calendar.DAY_OF_MONTH)
-    return Calendar.getInstance().apply {
-        set(year, month - 1, 1, hour, 0, 0)
-        set(Calendar.MILLISECOND, 0)
-        val maxInMonth = getActualMaximum(Calendar.DAY_OF_MONTH)
-        val upperBound = if (year == curYear && month == curMonth) minOf(curDay, maxInMonth) else maxInMonth
-        set(Calendar.DAY_OF_MONTH, day.coerceIn(1, upperBound))
-    }.timeInMillis
-}
-
-private fun sampleAccounts(): List<AccountRecord> = listOf(
-    AccountRecord(
-        id = "acc_checking",
-        name = "Private Checking",
-        type = AccountType.BANK_ACCOUNT,
-        institutionName = "Chase Private Client",
-        currencyCode = "USD",
-        openingBalanceMinor = 1485000L,
-        description = "Primary household & operating checking ledger",
-    ),
-    AccountRecord(
-        id = "acc_sapphire",
-        name = "Sapphire Reserve",
-        type = AccountType.CREDIT_CARD,
-        institutionName = "Chase Bank",
-        cardNetwork = "Visa",
-        lastFour = "4821",
-        currencyCode = "USD",
-        openingBalanceMinor = 42000L,
-        creditLimitMinor = 1500000L,
-        description = "Travel & dining rewards card — auto-pay enabled",
-    ),
-    AccountRecord(
-        id = "acc_amex",
-        name = "Gold Reserve",
-        type = AccountType.CREDIT_CARD,
-        institutionName = "American Express",
-        cardNetwork = "Amex",
-        lastFour = "3008",
-        currencyCode = "USD",
-        openingBalanceMinor = 18500L,
-        creditLimitMinor = 1000000L,
-        description = "Dining & everyday statement card",
-    ),
-    AccountRecord(
-        id = "acc_euro_travel",
-        name = "Euro Multi-Currency",
-        type = AccountType.PREPAID_CARD,
-        institutionName = "Wise",
-        cardNetwork = "Mastercard",
-        lastFour = "9014",
-        currencyCode = "EUR",
-        openingBalanceMinor = 245000L,
-        description = "International settlement & European travel wallet",
-    ),
-    AccountRecord(
-        id = "acc_savings",
-        name = "Treasury Reserve",
-        type = AccountType.SAVINGS_ACCOUNT,
-        institutionName = "Marcus Reserve",
-        currencyCode = "USD",
-        openingBalanceMinor = 3850000L,
-        description = "High-yield liquidity reserve",
-    ),
-    AccountRecord(
-        id = "acc_cash",
-        name = "Cash Pocket",
-        type = AccountType.CASH_WALLET,
-        institutionName = "Physical Wallet",
-        currencyCode = "USD",
-        openingBalanceMinor = 34000L,
-        description = "Petty cash & incidentals",
-    ),
-)
-
-private fun sampleTransactions(): List<TransactionRecord> {
-    val cur = MonthPeriod.current()
-    val prevCal = Calendar.getInstance().apply { add(Calendar.MONTH, -1) }
-    val prevY = prevCal.get(Calendar.YEAR)
-    val prevM = prevCal.get(Calendar.MONTH) + 1
-    val twoCal = Calendar.getInstance().apply { add(Calendar.MONTH, -2) }
-    val twoY = twoCal.get(Calendar.YEAR)
-    val twoM = twoCal.get(Calendar.MONTH) + 1
-    val todayDay = Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
-
-    fun curDay(daysAgo: Int): Int = (todayDay - daysAgo).coerceAtLeast(1)
-
-    return listOf(
-        TransactionRecord(
-            id = "tx_1",
-            type = TransactionType.EXPENSE,
-            amountMinor = 14860L,
-            currencyCode = "USD",
-            accountId = "acc_amex",
-            categoryId = "cat_groceries",
-            description = "Whole Foods Market",
-            merchant = "Whole Foods Market",
-            dateMillis = dateAt(cur.year, cur.month, curDay(1), 11),
-            notes = "Weekly organic produce & household pantry",
-        ),
-        TransactionRecord(
-            id = "tx_2",
-            type = TransactionType.EXPENSE,
-            amountMinor = 1840L,
-            currencyCode = "USD",
-            accountId = "acc_cash",
-            categoryId = "cat_dining",
-            description = "Blue Bottle Espresso",
-            merchant = "Blue Bottle Coffee",
-            dateMillis = dateAt(cur.year, cur.month, curDay(2), 9),
-        ),
-        TransactionRecord(
-            id = "tx_3",
-            type = TransactionType.TRANSFER,
-            amountMinor = 65000L,
-            currencyCode = "USD",
-            accountId = "acc_checking",
-            destinationAccountId = "acc_sapphire",
-            description = "Sapphire Reserve Statement Pay",
-            merchant = "Internal Repayment",
-            dateMillis = dateAt(cur.year, cur.month, curDay(3), 16),
-            notes = "Monthly statement balance settlement",
-            isCreditCardRepayment = true,
-        ),
-        TransactionRecord(
-            id = "tx_4",
-            type = TransactionType.EXPENSE,
-            amountMinor = 8600L,
-            currencyCode = "EUR",
-            accountId = "acc_euro_travel",
-            categoryId = "cat_travel",
-            description = "Eurostar Business Lounge",
-            merchant = "Eurostar",
-            dateMillis = dateAt(cur.year, cur.month, curDay(4), 14),
-        ),
-        TransactionRecord(
-            id = "tx_5",
-            type = TransactionType.EXPENSE,
-            amountMinor = 285000L,
-            currencyCode = "USD",
-            accountId = "acc_checking",
-            categoryId = "cat_housing",
-            description = "Monthly Residence Lease",
-            merchant = "Kensington Residences",
-            dateMillis = dateAt(cur.year, cur.month, 1, 9),
-        ),
-        TransactionRecord(
-            id = "tx_6",
-            type = TransactionType.INCOME,
-            amountMinor = 945000L,
-            currencyCode = "USD",
-            accountId = "acc_checking",
-            categoryId = "cat_salary",
-            description = "Executive Payroll Deposit",
-            merchant = "Northstar Capital",
-            dateMillis = dateAt(cur.year, cur.month, curDay(6), 8),
-        ),
-        TransactionRecord(
-            id = "tx_7",
-            type = TransactionType.EXPENSE,
-            amountMinor = 24600L,
-            currencyCode = "USD",
-            accountId = "acc_sapphire",
-            categoryId = "cat_utilities",
-            description = "Fiber Internet & Grid Power",
-            merchant = "ConEdison & Sonic",
-            dateMillis = dateAt(cur.year, cur.month, curDay(8), 11),
-        ),
-        TransactionRecord(
-            id = "tx_8",
-            type = TransactionType.EXPENSE,
-            amountMinor = 22400L,
-            currencyCode = "USD",
-            accountId = "acc_amex",
-            categoryId = "cat_dining",
-            description = "Client Dinner — L'Atelier",
-            merchant = "L'Atelier Bistro",
-            dateMillis = dateAt(cur.year, cur.month, curDay(10), 20),
-        ),
-        TransactionRecord(
-            id = "tx_9",
-            type = TransactionType.INCOME,
-            amountMinor = 215000L,
-            currencyCode = "USD",
-            accountId = "acc_checking",
-            categoryId = "cat_freelance",
-            description = "Advisory Retainer Payout",
-            merchant = "Stripe Payout",
-            dateMillis = dateAt(cur.year, cur.month, curDay(12), 15),
-        ),
-        TransactionRecord(
-            id = "tx_10",
-            type = TransactionType.EXPENSE,
-            amountMinor = 19500L,
-            currencyCode = "USD",
-            accountId = "acc_sapphire",
-            categoryId = "cat_health",
-            description = "Equinox Club Membership",
-            merchant = "Equinox",
-            dateMillis = dateAt(cur.year, cur.month, curDay(14), 7),
-        ),
-        TransactionRecord(
-            id = "tx_11",
-            type = TransactionType.INCOME,
-            amountMinor = 14850L,
-            currencyCode = "USD",
-            accountId = "acc_savings",
-            categoryId = "cat_interest",
-            description = "Treasury Monthly Yield",
-            merchant = "Marcus Reserve",
-            dateMillis = dateAt(cur.year, cur.month, curDay(5), 9),
-        ),
-        TransactionRecord(
-            id = "tx_12",
-            type = TransactionType.EXPENSE,
-            amountMinor = 31200L,
-            currencyCode = "USD",
-            accountId = "acc_sapphire",
-            categoryId = "cat_shopping",
-            description = "Apple Store Accessories",
-            merchant = "Apple",
-            dateMillis = dateAt(cur.year, cur.month, curDay(7), 15),
-            notes = "USB-C travel dock & protective sleeve",
-        ),
-        TransactionRecord(
-            id = "tx_13",
-            type = TransactionType.EXPENSE,
-            amountMinor = 6850L,
-            currencyCode = "USD",
-            accountId = "acc_cash",
-            categoryId = "cat_transport",
-            description = "Metro & Airport Express",
-            merchant = "City Transit",
-            dateMillis = dateAt(cur.year, cur.month, curDay(9), 18),
-        ),
-        TransactionRecord(
-            id = "tx_prev_1",
-            type = TransactionType.INCOME,
-            amountMinor = 945000L,
-            currencyCode = "USD",
-            accountId = "acc_checking",
-            categoryId = "cat_salary",
-            description = "Previous Month Payroll",
-            merchant = "Northstar Capital",
-            dateMillis = dateAt(prevY, prevM, 15, 8),
-        ),
-        TransactionRecord(
-            id = "tx_prev_2",
-            type = TransactionType.EXPENSE,
-            amountMinor = 285000L,
-            currencyCode = "USD",
-            accountId = "acc_checking",
-            categoryId = "cat_housing",
-            description = "Previous Month Lease",
-            merchant = "Kensington Residences",
-            dateMillis = dateAt(prevY, prevM, 1, 9),
-        ),
-        TransactionRecord(
-            id = "tx_prev_3",
-            type = TransactionType.EXPENSE,
-            amountMinor = 61200L,
-            currencyCode = "USD",
-            accountId = "acc_sapphire",
-            categoryId = "cat_groceries",
-            description = "Whole Foods Monthly Total",
-            merchant = "Whole Foods Market",
-            dateMillis = dateAt(prevY, prevM, 19, 17),
-        ),
-        TransactionRecord(
-            id = "tx_prev_4",
-            type = TransactionType.EXPENSE,
-            amountMinor = 39800L,
-            currencyCode = "USD",
-            accountId = "acc_amex",
-            categoryId = "cat_dining",
-            description = "Client Hospitality & Dining",
-            merchant = "Balthazar",
-            dateMillis = dateAt(prevY, prevM, 22, 21),
-        ),
-        TransactionRecord(
-            id = "tx_two_1",
-            type = TransactionType.INCOME,
-            amountMinor = 910000L,
-            currencyCode = "USD",
-            accountId = "acc_checking",
-            categoryId = "cat_salary",
-            description = "Earlier Payroll Deposit",
-            merchant = "Northstar Capital",
-            dateMillis = dateAt(twoY, twoM, 15, 8),
-        ),
-        TransactionRecord(
-            id = "tx_two_2",
-            type = TransactionType.EXPENSE,
-            amountMinor = 342000L,
-            currencyCode = "USD",
-            accountId = "acc_checking",
-            categoryId = "cat_housing",
-            description = "Earlier Residence & Utilities",
-            merchant = "Kensington Residences",
-            dateMillis = dateAt(twoY, twoM, 2, 9),
-        ),
-    )
-}
-
-private fun sampleBudgets(): List<BudgetRecord> {
-    val cur = MonthPeriod.current()
-    val prevCal = Calendar.getInstance().apply { add(Calendar.MONTH, -1) }
-    val prevY = prevCal.get(Calendar.YEAR)
-    val prevM = prevCal.get(Calendar.MONTH) + 1
-    return listOf(
-        BudgetRecord(
-            id = "bud_cur_all",
-            name = "Monthly Spending Limit",
-            scope = BudgetScope.OVERALL,
-            limitMinor = 520000L,
-            currencyCode = "USD",
-            year = cur.year,
-            month = cur.month,
-        ),
-        BudgetRecord(
-            id = "bud_cur_dining",
-            name = "Dining & Coffee",
-            scope = BudgetScope.CATEGORY,
-            categoryId = "cat_dining",
-            limitMinor = 45000L,
-            currencyCode = "USD",
-            year = cur.year,
-            month = cur.month,
-        ),
-        BudgetRecord(
-            id = "bud_cur_groceries",
-            name = "Groceries",
-            scope = BudgetScope.CATEGORY,
-            categoryId = "cat_groceries",
-            limitMinor = 65000L,
-            currencyCode = "USD",
-            year = cur.year,
-            month = cur.month,
-        ),
-        BudgetRecord(
-            id = "bud_cur_utilities",
-            name = "Utilities & Bills",
-            scope = BudgetScope.CATEGORY,
-            categoryId = "cat_utilities",
-            limitMinor = 35000L,
-            currencyCode = "USD",
-            year = cur.year,
-            month = cur.month,
-        ),
-        BudgetRecord(
-            id = "bud_cur_shopping",
-            name = "Shopping",
-            scope = BudgetScope.CATEGORY,
-            categoryId = "cat_shopping",
-            limitMinor = 50000L,
-            currencyCode = "USD",
-            year = cur.year,
-            month = cur.month,
-        ),
-        BudgetRecord(
-            id = "bud_prev_all",
-            name = "Last Month Limit",
-            scope = BudgetScope.OVERALL,
-            limitMinor = 520000L,
-            currencyCode = "USD",
-            year = prevY,
-            month = prevM,
-        ),
-    )
-}
-
 internal fun computeSpendlyUiState(
     profile: UserProfileRecord?,
     accounts: List<AccountRecord>,
     transactions: List<TransactionRecord>,
     budgets: List<BudgetRecord>,
     remoteCategories: List<CategoryRecord> = emptyList(),
+    subscriptions: List<SubscriptionRecord> = emptyList(),
+    publicAppConfig: PublicAppConfig = PublicAppConfig(),
+    adminConfig: AdminConfigRecord? = null,
+    userEmail: String = "",
+    isEmailVerified: Boolean = false,
+    isGuestMode: Boolean = false,
     selectedPeriod: MonthPeriod = MonthPeriod.current(),
     homeFilter: HomeTransactionFilter = HomeTransactionFilter.ALL,
     lastDeletedTransaction: TransactionRecord? = null,
@@ -1225,7 +1111,6 @@ internal fun computeSpendlyUiState(
         }
     }
 
-    // Single-pass O(T + A) balance accumulation
     val balanceDeltaByAcc = HashMap<String, Long>(accounts.size * 2)
     val txCountByAcc = HashMap<String, Int>(accounts.size * 2)
     val periodSet = HashSet<MonthPeriod>(12)
@@ -1369,6 +1254,30 @@ internal fun computeSpendlyUiState(
         toBase(summary.remainingMinor, summary.budget.currencyCode)
     }
 
+    val sortedSubscriptions = subscriptions.sortedWith(
+        compareBy<SubscriptionRecord> { it.status == SubscriptionStatus.PAUSED }
+            .thenBy { it.nextBillingDateMillis }
+    )
+    var monthlySubBurn = 0L
+    sortedSubscriptions
+        .filter { it.status == SubscriptionStatus.ACTIVE }
+        .forEach { sub ->
+            val converted = toBase(sub.amountMinor, sub.currencyCode) ?: 0L
+            monthlySubBurn += (converted * sub.billingCycle.monthlyMultiplier).roundToLong()
+        }
+    val yearlySubBurn = monthlySubBurn * 12L
+    val sevenDaysAhead = System.currentTimeMillis() + 7L * 86_400_000L
+    val upcomingSubs = sortedSubscriptions.filter {
+        it.status == SubscriptionStatus.ACTIVE && it.nextBillingDateMillis <= sevenDaysAhead
+    }
+
+    val isAuthorizedAdmin = AdminPolicy.isAuthorizedAdmin(
+        email = userEmail,
+        isEmailVerified = isEmailVerified,
+        isGuestMode = isGuestMode,
+        dynamicAdminEmails = adminConfig?.adminEmails.orEmpty(),
+    )
+
     return SpendlyUiState(
         isLoading = isLoading,
         syncError = syncError,
@@ -1378,17 +1287,23 @@ internal fun computeSpendlyUiState(
         selectedLanguage = profile?.selectedLanguage ?: "English",
         themeMode = profile?.themeMode ?: ThemeMode.LIGHT,
         profileName = profile?.profileName ?: initialDisplayName,
+        userEmail = userEmail,
+        isGuestMode = isGuestMode,
+        isAdmin = isAuthorizedAdmin,
         budgetAlertsEnabled = profile?.budgetAlertsEnabled ?: true,
         weeklyDigestEnabled = profile?.weeklyDigestEnabled ?: true,
         dailyReminderEnabled = profile?.dailyReminderEnabled ?: false,
         privacyHideBalances = profile?.privacyHideBalances ?: false,
-        isPreviewDataActive = profile?.isPreviewDataActive ?: false,
+        isPreviewDataActive = isGuestMode && (profile?.isPreviewDataActive == true),
         selectedPeriod = selectedPeriod,
         homeFilter = homeFilter,
         accounts = accounts,
         categories = mergedCategories,
         transactions = transactions,
         budgets = budgets,
+        subscriptions = sortedSubscriptions,
+        publicAppConfig = publicAppConfig,
+        adminConfig = if (isAuthorizedAdmin) adminConfig else null,
         lastDeletedTransaction = lastDeletedTransaction,
         activityFilterPeriod = activityFilterPeriod,
         activityFilterCategoryId = activityFilterCategoryId,
@@ -1413,6 +1328,8 @@ internal fun computeSpendlyUiState(
         overallBudgetSummary = overallBudgetSummary,
         categoryBudgetSummaries = categoryBudgetSummaries,
         remainingOverallBudgetBaseMinor = remainingOverallBudgetBaseMinor,
+        monthlySubscriptionBurnBaseMinor = monthlySubBurn,
+        yearlySubscriptionBurnBaseMinor = yearlySubBurn,
+        upcomingSubscriptions = upcomingSubs,
     )
 }
-

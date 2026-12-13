@@ -251,6 +251,90 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Recurring subscription or fixed bill with billing cycle and next renewal timestamp.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "merchant": { "type": "string" },
+        "amountMinor": { "type": "integer" },
+        "currencyCode": { "type": "string" },
+        "billingCycle": {
+          "type": "string",
+          "enum": ["WEEKLY", "MONTHLY", "QUARTERLY", "YEARLY"]
+        },
+        "nextBillingDateMillis": { "type": "integer" },
+        "accountId": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "PAUSED"]
+        },
+        "remindDaysBefore": { "type": "integer" },
+        "notes": { "type": "string" },
+        "brandColorHex": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "name",
+        "merchant",
+        "amountMinor",
+        "currencyCode",
+        "billingCycle",
+        "nextBillingDateMillis",
+        "accountId",
+        "status",
+        "remindDaysBefore",
+        "notes",
+        "brandColorHex",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicAppConfig": {
+      "title": "PublicAppConfig",
+      "description": "App-wide notice banner, AI limits, reminder caps, and feature flags.",
+      "type": "object",
+      "properties": {
+        "announcementEnabled": { "type": "boolean" },
+        "announcementTitle": { "type": "string" },
+        "announcementBody": { "type": "string" },
+        "guestModeEnabled": { "type": "boolean" },
+        "freeDailyAiLimit": { "type": "integer" },
+        "proReminderMaxCount": { "type": "integer" },
+        "walletBridgeEnabled": { "type": "boolean" },
+        "subscriptionsFeatureEnabled": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "announcementEnabled",
+        "announcementTitle",
+        "announcementBody",
+        "guestModeEnabled",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "AdminConfig": {
+      "title": "AdminConfig",
+      "description": "Admin-only allowlist of authorized Gmail addresses and operational notes.",
+      "type": "object",
+      "properties": {
+        "adminEmails": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "auditNote": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminEmails", "auditNote", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -273,6 +357,18 @@
     "/users/{userId}/categories/{categoryId}": {
       "schema": { "$ref": "#/entities/Category" },
       "description": "User custom and default spending/income categories."
+    },
+    "/users/{userId}/subscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/Subscription" },
+      "description": "User recurring subscriptions and bills."
+    },
+    "/appConfig/public": {
+      "schema": { "$ref": "#/entities/PublicAppConfig" },
+      "description": "Global public feature flags and admin broadcast notice."
+    },
+    "/appConfig/admin": {
+      "schema": { "$ref": "#/entities/AdminConfig" },
+      "description": "Admin-only allowlist and operational metadata."
     }
   }
 }

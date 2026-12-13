@@ -21,6 +21,62 @@ object SpendlyNotificationHelper {
     const val CHANNEL_BUDGET_ALERTS = "spendly_budget_alerts"
     const val CHANNEL_REMINDERS = "spendly_daily_reminders"
     private const val REMINDER_REQUEST_CODE = 4012
+    private const val WEEKLY_DIGEST_NOTIFICATION_ID = 9003
+    private const val DAILY_REMINDER_NOTIFICATION_ID = 9002
+    private const val PREFS_NAME = "spendly_notification_prefs"
+    private const val KEY_BUDGET_ALERTS = "budget_alerts_enabled"
+    private const val KEY_WEEKLY_DIGEST = "weekly_digest_enabled"
+    private const val KEY_DAILY_REMINDER = "daily_reminder_enabled"
+    private const val KEY_POSTED_BUDGET_ALERT_IDS = "posted_budget_alert_ids"
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun isBudgetAlertsEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BUDGET_ALERTS, true)
+
+    fun isWeeklyDigestEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_WEEKLY_DIGEST, true)
+
+    fun isDailyReminderEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_DAILY_REMINDER, false)
+
+    fun setBudgetAlertsEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BUDGET_ALERTS, enabled).apply()
+        if (!enabled) {
+            clearBudgetAlerts(context)
+        }
+    }
+
+    fun setWeeklyDigestEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_WEEKLY_DIGEST, enabled).apply()
+        if (!enabled) {
+            runCatching { NotificationManagerCompat.from(context.applicationContext).cancel(WEEKLY_DIGEST_NOTIFICATION_ID) }
+        }
+    }
+
+    fun syncPreferences(
+        context: Context,
+        budgetAlertsEnabled: Boolean,
+        weeklyDigestEnabled: Boolean,
+        dailyReminderEnabled: Boolean,
+    ) {
+        setBudgetAlertsEnabled(context, budgetAlertsEnabled)
+        setWeeklyDigestEnabled(context, weeklyDigestEnabled)
+        updateDailyReminderSchedule(context, dailyReminderEnabled)
+    }
+
+    fun clearBudgetAlerts(context: Context) {
+        val p = prefs(context)
+        val ids = p.getStringSet(KEY_POSTED_BUDGET_ALERT_IDS, emptySet()).orEmpty()
+        val manager = NotificationManagerCompat.from(context.applicationContext)
+        ids.forEach { rawId ->
+            rawId.toIntOrNull()?.let { id ->
+                runCatching { manager.cancel(id) }
+            }
+        }
+        p.edit().remove(KEY_POSTED_BUDGET_ALERT_IDS).apply()
+    }
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -64,7 +120,7 @@ object SpendlyNotificationHelper {
         body: String,
         notificationId: Int = (System.currentTimeMillis() % 100000).toInt(),
     ): Boolean {
-        if (!hasPermission(context)) return false
+        if (!isBudgetAlertsEnabled(context) || !hasPermission(context)) return false
         createChannels(context)
 
         val launchIntent = Intent(context, MainActivity::class.java).apply {
@@ -89,6 +145,9 @@ object SpendlyNotificationHelper {
 
         return try {
             NotificationManagerCompat.from(context).notify(notificationId, notification)
+            val existingIds = prefs(context).getStringSet(KEY_POSTED_BUDGET_ALERT_IDS, emptySet()).orEmpty()
+            val updatedIds = (existingIds + notificationId.toString()).toList().takeLast(30).toSet()
+            prefs(context).edit().putStringSet(KEY_POSTED_BUDGET_ALERT_IDS, updatedIds).apply()
             true
         } catch (_: SecurityException) {
             false
@@ -101,6 +160,12 @@ object SpendlyNotificationHelper {
         body: String,
         notificationId: Int = 9001,
     ): Boolean {
+        if (notificationId == DAILY_REMINDER_NOTIFICATION_ID && !isDailyReminderEnabled(context)) {
+            return false
+        }
+        if (notificationId == WEEKLY_DIGEST_NOTIFICATION_ID && !isWeeklyDigestEnabled(context)) {
+            return false
+        }
         if (!hasPermission(context)) return false
         createChannels(context)
 
@@ -133,24 +198,44 @@ object SpendlyNotificationHelper {
     }
 
     fun updateDailyReminderSchedule(context: Context, enabled: Boolean) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(context, SpendlyReminderReceiver::class.java)
+        val appCtx = context.applicationContext
+        prefs(appCtx).edit().putBoolean(KEY_DAILY_REMINDER, enabled).apply()
+        val alarmManager = appCtx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(appCtx, SpendlyReminderReceiver::class.java)
+
+        if (!enabled) {
+            PendingIntent.getBroadcast(
+                appCtx,
+                REMINDER_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+            )?.let { existingPi ->
+                alarmManager.cancel(existingPi)
+                existingPi.cancel()
+            }
+            val cancelFallback = PendingIntent.getBroadcast(
+                appCtx,
+                REMINDER_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            alarmManager.cancel(cancelFallback)
+            cancelFallback.cancel()
+            runCatching { NotificationManagerCompat.from(appCtx).cancel(DAILY_REMINDER_NOTIFICATION_ID) }
+            return
+        }
+
         val pendingIntent = PendingIntent.getBroadcast(
-            context,
+            appCtx,
             REMINDER_REQUEST_CODE,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-
-        if (!enabled) {
-            alarmManager.cancel(pendingIntent)
-            return
-        }
-
         val cal = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 20)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
             if (timeInMillis <= System.currentTimeMillis()) {
                 add(Calendar.DAY_OF_YEAR, 1)
             }
@@ -166,10 +251,14 @@ object SpendlyNotificationHelper {
 
 class SpendlyReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        if (!SpendlyNotificationHelper.isDailyReminderEnabled(context)) {
+            SpendlyNotificationHelper.updateDailyReminderSchedule(context, false)
+            return
+        }
         SpendlyNotificationHelper.showReminderNotification(
             context = context,
-            title = "Evening Ledger Check-In",
-            body = "Take 10 seconds to log today's expenses and keep your monthly budget accurate.",
+            title = "Daily Check-In",
+            body = "Take a quick moment to log today's expenses and keep your ledger current.",
             notificationId = 9002,
         )
     }

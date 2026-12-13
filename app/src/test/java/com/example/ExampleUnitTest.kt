@@ -290,5 +290,35 @@ class ExampleUnitTest {
         assertFalse(groceriesSummary.isNearLimit)
         assertEquals(20_600L, state.monthlyExpensesBaseMinor)
     }
+
+    @Test
+    fun googleWalletHelper_detectsBinNetworksAndKeepsOnlyMaskedPreview() {
+        assertEquals("Visa", com.example.util.GoogleWalletHelper.detectCardNetworkFromBin("4111111111114444"))
+        assertEquals("Mastercard", com.example.util.GoogleWalletHelper.detectCardNetworkFromBin("5412345678908821"))
+        assertEquals("Mastercard", com.example.util.GoogleWalletHelper.detectCardNetworkFromBin("2221000000001234"))
+        assertEquals("Amex", com.example.util.GoogleWalletHelper.detectCardNetworkFromBin("378282246310005"))
+        assertEquals("Discover", com.example.util.GoogleWalletHelper.detectCardNetworkFromBin("6011000990139424"))
+        assertEquals("RuPay", com.example.util.GoogleWalletHelper.detectCardNetworkFromBin("6521501234567890"))
+
+        val preview = com.example.util.GoogleWalletHelper.extractMaskedCardPreview(
+            pan = "4111 1111 1111 4444",
+            expiryMonth = 8,
+            expiryYear = 2029,
+        )
+        assertEquals("Visa", preview?.network)
+        assertEquals("4444", preview?.lastFour)
+        assertEquals("08/29", preview?.validThru)
+        assertEquals("SAPPHIRE", preview?.suggestedFinishId)
+    }
+
+    @Test
+    fun googleWalletHelper_formatsExpiryAndRejectsInvalidDatesOrShortPans() {
+        assertEquals("08/29", com.example.util.GoogleWalletHelper.formatExpiryMonthYear(8, 2029))
+        assertEquals("12/30", com.example.util.GoogleWalletHelper.formatExpiryMonthYear(12, 30))
+        assertEquals("", com.example.util.GoogleWalletHelper.formatExpiryMonthYear(13, 2029))
+        assertEquals("", com.example.util.GoogleWalletHelper.formatExpiryMonthYear(null, 2029))
+        assertNull(com.example.util.GoogleWalletHelper.extractMaskedCardPreview("411", 8, 2029))
+    }
 }
+
 
